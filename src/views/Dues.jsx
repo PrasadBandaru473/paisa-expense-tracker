@@ -3,6 +3,7 @@ import { useApp } from "../context/AppContext.jsx";
 import { fmt, todayStr, thisMonth, monthLabel, shiftMonthStr, uid } from "../lib/format.js";
 import {
   accountOutstanding,
+  cardStatement,
   emiMonths,
   emiPaidCount,
   emiPaidAmount,
@@ -17,6 +18,8 @@ import BucketSelect from "../components/BucketSelect.jsx";
 import Select from "../components/Select.jsx";
 import { ArrowLeft, ChevronLeft, ChevronRight, CreditCard, Clock, CalendarClock, Plus, Check, Pencil, Trash2, Banknote } from "lucide-react";
 import { confirmDlg, alertDlg } from "../lib/dialog.js";
+
+const fmtD = (d) => new Date(d + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 
 // Everything you owe in a month, in one place: card bills, pay-later, EMIs.
 export default function Dues({ go, payDebt }) {
@@ -40,7 +43,8 @@ export default function Dues({ go, payDebt }) {
     .filter((x) => !emiPaidInMonth(entries, x, month))
     .reduce((s, x) => s + Number(x.monthly), 0);
   const accountDues = isCurrent
-    ? openAccounts.reduce((s, a) => s + Math.max(0, accountOutstanding(entries, a)), 0)
+    ? // cards with a bill generation day owe only their unpaid bill
+      openAccounts.reduce((s, a) => s + (cardStatement(entries, a, todayStr())?.remaining ?? Math.max(0, accountOutstanding(entries, a))), 0)
     : 0;
 
   const openForm = (x) => {
@@ -90,14 +94,17 @@ export default function Dues({ go, payDebt }) {
         <div className="card">
           <div className="card-title">Cards &amp; pay later right now</div>
           {openAccounts.map((a) => {
-            const out = accountOutstanding(entries, a);
+            const st = cardStatement(entries, a, todayStr());
+            const out = st ? st.remaining : accountOutstanding(entries, a);
             return (
               <div key={a.id} className="flex items-center gap-3 border-b border-slate-100 py-3 last:border-b-0 dark:border-slate-800">
                 <IconTile Icon={a.kind === "pay_later" ? Clock : CreditCard} color="#6366f1" size={38} iconSize={17} />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-semibold">{a.name}</div>
                   <div className="text-[11.5px] text-slate-500 dark:text-slate-400">
-                    {a.bill_day ? `bill due ~${a.bill_day}` : "no bill day set"}
+                    {st
+                      ? st.remaining > 0 ? `bill ${st.dueDate ? `due ${fmtD(st.dueDate)}` : "to pay"}${st.status === "overdue" ? ", overdue" : ""}` : st.status === "paid" ? "bill paid" : "no bill due"
+                      : a.bill_day ? `bill due ~${a.bill_day}` : "no bill day set"}
                   </div>
                 </div>
                 <span className={"text-sm font-bold " + (out > 0 ? "text-indigo-600 dark:text-indigo-400" : "text-emerald-600 dark:text-emerald-400")}>
