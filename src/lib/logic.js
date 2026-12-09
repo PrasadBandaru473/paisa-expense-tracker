@@ -11,6 +11,9 @@ export const DEFAULT_BUCKETS = [
   { name: "Expenses", budget: 0 },
 ];
 
+// bump when the Guide's "What's new" list changes, so Home shows the banner again
+export const WHATS_NEW = "2026-12-10";
+
 export const defaultSettings = () => ({
   buckets: DEFAULT_BUCKETS.map((b) => ({ ...b })),
 });

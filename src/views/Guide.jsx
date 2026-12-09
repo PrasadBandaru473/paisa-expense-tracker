@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useApp } from "../context/AppContext.jsx";
+import { WHATS_NEW } from "../lib/logic.js";
 import { ArrowLeft, Copy } from "lucide-react";
 
 // The whole app, explained in one scroll. Opening this page clears the
@@ -9,7 +10,8 @@ export default function Guide({ go }) {
   const addUrl = window.location.origin + window.location.pathname + "#add";
 
   useEffect(() => {
-    if (!settings.guideHintDismissed) saveSettings({ ...settings, guideHintDismissed: true });
+    if (!settings.guideHintDismissed || settings.whatsNewSeen !== WHATS_NEW)
+      saveSettings({ ...settings, guideHintDismissed: true, whatsNewSeen: WHATS_NEW });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -34,6 +36,19 @@ export default function Guide({ go }) {
           <div className="text-[11.5px] text-slate-500 dark:text-slate-400">Everything the app can do, in one scroll</div>
         </div>
       </div>
+
+      <S title="What's new">
+        <ul className="list-disc space-y-1.5 pl-4">
+          <li><b>Card bills:</b> set the bill generated day and the payment due day on a card. Tap a card on Home for its Cards page: current bill, what's unbilled, past bills and Pay bill (with a date).</li>
+          <li><b>Dues:</b> debts and chits moved here from Home. Cards count only their unpaid bill.</li>
+          <li><b>Quick add:</b> save any expense as a favourite from its ⋮ menu, speak an entry with the mic, and on Android long-press the app icon for Add expense / Add income.</li>
+          <li><b>Graphs:</b> an Expenses | Income switch with income sources, daily spending with a 7-day average, spending trend by week or month, this month vs last month, and category trends.</li>
+          <li><b>Labels:</b> pin labels, search all labels, and select several at once.</li>
+          <li><b>History:</b> filter All | Expenses | Income, and income by source.</li>
+          <li><b>Money to collect:</b> items settle by themselves once fully repaid.</li>
+          <li><b>Also:</b> Cashback income source, Add defaults to the Expenses category, and the app opens faster on slow networks.</li>
+        </ul>
+      </S>
 
       <S title="Getting started">
         <p>

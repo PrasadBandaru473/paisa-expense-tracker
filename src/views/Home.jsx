@@ -2,11 +2,11 @@ import { useApp } from "../context/AppContext.jsx";
 import QuickAdd from "../components/QuickAdd.jsx";
 import EntryRow, { Empty } from "../components/EntryRow.jsx";
 import { fmt, todayStr } from "../lib/format.js";
-import { bucketSpend, sentOutItems, sentOutOpenTotal, accountAlerts, detectRecurring, emiAlerts, emiMonths, emiPaidCount, emiFinished, emiPaidInMonth, statementDates, cardStatement, accountOutstanding } from "../lib/logic.js";
+import { bucketSpend, sentOutItems, sentOutOpenTotal, accountAlerts, detectRecurring, emiAlerts, emiMonths, emiPaidCount, emiFinished, emiPaidInMonth, statementDates, cardStatement, accountOutstanding, WHATS_NEW } from "../lib/logic.js";
 import { exportBackup, backupOverdue } from "../lib/backup.js";
 import { uid } from "../lib/format.js";
 import { IconTile, bucketIcon, bucketColor } from "../components/Icons.jsx";
-import { CalendarClock, Send, ChevronRight, CreditCard, AlertTriangle, DownloadCloud, Repeat, BookOpen } from "lucide-react";
+import { CalendarClock, Send, ChevronRight, CreditCard, AlertTriangle, DownloadCloud, Repeat, BookOpen, Sparkles } from "lucide-react";
 import DonutChart from "../components/DonutChartLazy.jsx";
 import SectionHead from "../components/SectionHead.jsx";
 import SplitsCard from "../components/SplitsCard.jsx";
@@ -50,6 +50,27 @@ export default function Home({ month, setMonth, openEdit, go, addAccountSpend, o
             <button
               className="chip !px-3 !py-1.5"
               onClick={() => app.saveSettings({ ...settings, guideHintDismissed: true })}
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
+      {settings.guideHintDismissed && settings.whatsNewSeen !== WHATS_NEW && (
+        <div className="card">
+          <div className="flex items-center gap-3">
+            <IconTile Icon={Sparkles} size={38} iconSize={17} />
+            <div className="min-w-0 flex-1 text-sm">
+              <span className="mini-lbl !mb-0.5">New in Paisa</span>
+              Card bills, favourites and voice in quick add, new graphs and more
+            </div>
+            <button className="chip chip-primary !px-3.5 !py-1.5" onClick={() => go("guide")}>
+              See what's new
+            </button>
+            <button
+              className="chip !px-3 !py-1.5"
+              onClick={() => app.saveSettings({ ...settings, whatsNewSeen: WHATS_NEW })}
             >
               Dismiss
             </button>
