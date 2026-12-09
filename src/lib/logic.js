@@ -873,3 +873,36 @@ export const incomeEntriesRange = (entries, from, to) =>
   statEntries(entries)
     .filter((e) => e.type === "credit" && inRange(e, from, to))
     .sort((a, b) => b.date.localeCompare(a.date) || (b.created_at || "").localeCompare(a.created_at || ""));
+
+// ---- label picker + multi-label stats ----
+// chips to show: pinned labels first, then most recent, up to n in all
+export const labelChips = (summary, pinned = [], n = 8) => {
+  const pins = pinned.filter((p) => summary.some((t) => t.tag === p));
+  const rest = summary.map((t) => t.tag).filter((t) => !pins.includes(t));
+  return [...pins, ...rest].slice(0, Math.max(n, pins.length));
+};
+
+// tagStats over the union of several labels, plus a per-label breakdown
+export const tagsStats = (entries, tags) => {
+  const list = tags.map((tag) => ({ tag, st: tagStats(entries, tag) }));
+  const spent = list.reduce((s, x) => s + x.st.spent, 0);
+  const byBucket = {};
+  const byDate = {};
+  for (const { st } of list) {
+    for (const [b, v] of Object.entries(st.byBucket)) byBucket[b] = (byBucket[b] || 0) + v;
+    for (const d of st.perDay) byDate[d.date] = (byDate[d.date] || 0) + d.spent;
+  }
+  const dates = Object.keys(byDate).sort();
+  const splits = list.flatMap((x) => x.st.splits).sort((a, b) => b.entry.date.localeCompare(a.entry.date));
+  return {
+    spent,
+    days: dates.length,
+    from: dates[0] || null,
+    to: dates[dates.length - 1] || null,
+    byBucket,
+    perDay: dates.map((date) => ({ date, spent: byDate[date] })),
+    splits,
+    toCollect: splits.reduce((s, x) => s + x.myCostSoFar, 0),
+    breakdown: list.map(({ tag, st }) => ({ tag, spent: st.spent, share: spent ? st.spent / spent : 0 })),
+  };
+};

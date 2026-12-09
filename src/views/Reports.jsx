@@ -6,13 +6,14 @@ import { fmt, fmtSigned, shortMonth, todayStr, dayLabel, prettyNote } from "../l
 import {
   bucketSpend, cumulativeDaily, monthlyTotals, topExpenses, yearTotals, bucketSpendYear, yearSummary,
   addDaysStr, weekStart, rangeTotals, bucketSpendRange, topExpensesRange, entriesOnDay, weekDailySeries, monthStats,
-  spendByDate, tagsSummary, tagStats, proposeDistribution, lastNDaysSeries, filterBucket, filterMethod, consumptionEntries, spendByMethod, anomalyCallouts, netWorthSeries,
+  spendByDate, tagsSummary, tagsStats, labelChips, proposeDistribution, lastNDaysSeries, filterBucket, filterMethod, consumptionEntries, spendByMethod, anomalyCallouts, netWorthSeries,
   dailySpendSeries, weeklyTotals, monthPace, categoryTrend, weekVsLastWeek, yearMonthlyTrend, filterSource, incomeBySourceRange, incomeEntriesRange,
 } from "../lib/logic.js";
 import { useApp as useAppCtx } from "../context/AppContext.jsx";
 import { CREDIT_SOURCES } from "../lib/format.js";
 import { ChevronLeft, ChevronRight, ChevronDown, Plane } from "lucide-react";
 import CalendarPicker from "../components/CalendarPicker.jsx";
+import LabelPicker from "../components/LabelPicker.jsx";
 import CategoryChips from "../components/CategoryChips.jsx";
 import MethodChips from "../components/MethodChips.jsx";
 import SourceChips from "../components/SourceChips.jsx";
@@ -585,9 +586,10 @@ function NetWorthCard() {
 // Trips / tag view: everything with one tag (e.g. "kerala trip"), across all dates
 function TagInsights() {
   const app = useAppCtx();
-  const { entries, settings, addSplitReturns } = app;
+  const { entries, settings, addSplitReturns, saveSettings } = app;
   const tags = tagsSummary(entries);
-  const [tag, setTag] = useState(tags[0]?.tag || "");
+  const pinned = settings.pinnedTags || [];
+  const [sel, setSel] = useState(() => labelChips(tags, pinned).slice(0, 1));
   const [distOpen, setDistOpen] = useState(false);
   const [distAmt, setDistAmt] = useState("");
   const [distNote, setDistNote] = useState("");
@@ -605,10 +607,19 @@ function TagInsights() {
       </div>
     );
 
-  const current = tags.find((t) => t.tag === tag) ? tag : tags[0].tag;
-  const st = tagStats(entries, current);
+  const picked = sel.filter((t) => tags.some((x) => x.tag === t));
+  const current = picked.length ? picked : labelChips(tags, pinned).slice(0, 1);
+  const single = current.length === 1;
+  const title = single ? current[0] : `${current.length} labels`;
+  const toggle = (t) => setSel(current.includes(t) ? current.filter((x) => x !== t) : [...current, t]);
+  const togglePin = (t) =>
+    saveSettings(
+      { ...settings, pinnedTags: pinned.includes(t) ? pinned.filter((x) => x !== t) : [...pinned, t] },
+      pinned.includes(t) ? `Unpinned ${t}` : `Pinned ${t} ✓`
+    );
+  const st = tagsStats(entries, current);
   const tagEntries = entries
-    .filter((e) => e.status === "active" && e.sub_tag === current)
+    .filter((e) => e.status === "active" && current.includes(e.sub_tag))
     .sort((a, b) => b.date.localeCompare(a.date) || (b.created_at || "").localeCompare(a.created_at || ""));
   const fmtD = (d) => (d ? new Date(d + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "");
 
@@ -635,39 +646,35 @@ function TagInsights() {
 
   return (
     <>
-      {/* tag picker */}
-      <div className="no-scrollbar -mx-5 mb-4 flex gap-2 overflow-x-auto px-5 pb-1">
-        {tags.map((t) => (
-          <button
-            key={t.tag}
-            onClick={() => setTag(t.tag)}
-            className={
-              "flex-none rounded-full px-4 py-2 text-xs font-bold transition " +
-              (current === t.tag
-                ? "bg-sky-500 text-white shadow-sm shadow-sky-500/30"
-                : "bg-white text-slate-600 shadow-sm dark:bg-slate-900 dark:text-slate-300")
-            }
-          >
-            {t.tag}
-          </button>
-        ))}
-      </div>
+      <LabelPicker tags={tags} selected={current} onToggle={toggle} pinned={pinned} onPin={togglePin} />
 
       <div className="card">
-        <div className="card-title">{current} at a glance</div>
+        <div className="card-title">{title} at a glance</div>
         <div className="grid grid-cols-3 gap-2.5">
           <StatTile label="Total cost" value={fmt(st.spent)} sub="your share, returns netted" />
           <StatTile label="Days" value={st.days} sub={st.from ? `${fmtD(st.from)} to ${fmtD(st.to)}` : ""} />
           <StatTile label="To collect" value={fmt(st.toCollect)} sub={st.splits.length ? `${st.splits.length} open split${st.splits.length === 1 ? "" : "s"}` : "no open splits"} />
         </div>
-        {st.splits.length > 0 && (
+        {!single && (
+          <div className="mt-3.5">
+            {st.breakdown.map((b) => (
+              <div key={b.tag} className="flex items-center justify-between py-1 text-xs">
+                <span className="min-w-0 truncate font-semibold">{b.tag}</span>
+                <span className="flex-none text-slate-500 dark:text-slate-400">
+                  {fmt(b.spent)} · {Math.round(b.share * 100)}%
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+        {single && st.splits.length > 0 && (
           <button className="chip mt-3.5 inline-flex" onClick={() => { setDistOpen((o) => !o); setDistAmt(""); setAlloc({}); }}>
             Got a clubbed return? Distribute it across this trip's bills
           </button>
         )}
-        {distOpen && (
+        {single && distOpen && (
           <div className="mt-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-slate-700/50 dark:bg-slate-800/30">
-            <span className="mini-lbl">Total amount received for {current}</span>
+            <span className="mini-lbl">Total amount received for {title}</span>
             <div className="relative">
               <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[15px] font-bold text-slate-400 dark:text-slate-500">₹</span>
               <input className="inp !pl-8 font-extrabold" type="number" min="0" placeholder="0" value={distAmt} onChange={(e) => onDistAmt(e.target.value)} autoFocus />
@@ -728,7 +735,7 @@ function TagInsights() {
 
       {st.perDay.length > 1 && (
         <div className="card">
-          <div className="card-title">Cumulative, {current}</div>
+          <div className="card-title">Cumulative, {title}</div>
           <ResponsiveContainer width="100%" height={180}>
             <AreaChart
               data={st.perDay.reduce((acc, d) => {
@@ -755,7 +762,7 @@ function TagInsights() {
       )}
 
       <div className="card">
-        <div className="card-title">All {current} transactions</div>
+        <div className="card-title">All {title} transactions</div>
         {tagEntries.length === 0 ? <Empty>Nothing labelled yet</Empty> : tagEntries.map((e) => <EntryRow key={e.id} entry={e} />)}
       </div>
     </>
