@@ -1,11 +1,12 @@
 import { useEffect } from "react";
 import { useApp } from "../context/AppContext.jsx";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Copy } from "lucide-react";
 
 // The whole app, explained in one scroll. Opening this page clears the
 // first-time hint on Home.
 export default function Guide({ go }) {
-  const { settings, saveSettings } = useApp();
+  const { settings, saveSettings, notify } = useApp();
+  const addUrl = window.location.origin + window.location.pathname + "#add";
 
   useEffect(() => {
     if (!settings.guideHintDismissed) saveSettings({ ...settings, guideHintDismissed: true });
@@ -52,6 +53,28 @@ export default function Guide({ go }) {
           The Add tab has three modes: <b>Single</b> (the full form), <b>Multiple</b> (a table of rows),
           and <b>Paste note</b>, which reads your monthly text note and turns it into transactions you
           can review before saving.
+        </p>
+      </S>
+
+      <S title="Open Paisa after paying">
+        <p>
+          Your add link opens straight to the Add form:{" "}
+          <K>{addUrl}</K>{" "}
+          <button
+            className="chip !px-2.5 !py-1 !text-[11px]"
+            onClick={() => navigator.clipboard.writeText(addUrl).then(() => notify("Link copied ✓"))}
+          >
+            <Copy size={12} /> Copy
+          </button>
+        </p>
+        <p>
+          <b>iPhone</b>: Shortcuts app → Automation → New Automation → App → choose GPay, PhonePe or
+          your bank apps → Is Closed → Run Immediately → add the action Open URLs with your add link.
+        </p>
+        <p>
+          <b>Android</b>: install MacroDroid (free). Trigger: Application Launched/Closed with the same
+          apps. Action: Floating Button (on launch) or Open Website / URL (on close) with your add link.
+          Or long-press the Paisa home-screen icon for Add expense and Add income.
         </p>
       </S>
 
