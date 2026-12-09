@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, useCallback } from "react";
 import { LocalStore, CloudStore, getClient, getCloudConfig, setCloudConfig, clearCloudConfig, resetClient, loadBakedConfig, isBaked, readCloudCache, writeCloudCache, clearCloudCache, subscribeRealtime, isNetworkError, setDirty, isDirty, dirtyRows, reconcileToCloud } from "../lib/store.js";
-import { defaultSettings, isSentBucket, changedRows } from "../lib/logic.js";
+import { defaultSettings, isSentBucket, changedRows, revertRows } from "../lib/logic.js";
 import { uid } from "../lib/format.js";
 import { confirmDlg, alertDlg } from "../lib/dialog.js";
 
@@ -122,7 +122,7 @@ export function AppProvider({ children }) {
           setPendingSync(true);
           notify("Saved on this device. Will sync when online");
         } else {
-          setData(prev);
+          setData((cur) => revertRows(cur, prev, changedRows(prev, nextData)));
           alertDlg("Couldn't save. The change was rolled back.\n" + (err.message || err));
         }
       })

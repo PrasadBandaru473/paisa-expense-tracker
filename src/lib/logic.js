@@ -792,3 +792,20 @@ export const changedRows = (prev, next) => {
   return out;
 };
 
+// put back the rows one change touched, keeping every other row of cur as it is
+export const revertRows = (cur, prev, changed) => {
+  const out = { ...cur };
+  for (const t of SYNC_TABLES) {
+    const ids = new Set(changed[t] || []);
+    if (!ids.size) continue;
+    const before = new Map((prev[t] || []).map((r) => [r.id, r]));
+    const rows = (cur[t] || [])
+      .filter((r) => !ids.has(r.id) || before.has(r.id))
+      .map((r) => (ids.has(r.id) ? before.get(r.id) : r));
+    const present = new Set(rows.map((r) => r.id));
+    for (const id of ids) if (before.has(id) && !present.has(id)) rows.push(before.get(id));
+    out[t] = rows;
+  }
+  if (changed.settings) out.settings = prev.settings;
+  return out;
+};
