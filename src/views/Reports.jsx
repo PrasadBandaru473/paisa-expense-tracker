@@ -4,9 +4,10 @@ import MonthBar from "../components/MonthBar.jsx";
 import EntryRow, { Empty } from "../components/EntryRow.jsx";
 import { fmt, fmtSigned, shortMonth, todayStr, dayLabel, prettyNote } from "../lib/format.js";
 import {
-  bucketSpend, cumulativeDaily, monthlyTotals, topExpenses, yearTotals, bucketSpendYear, yearSummary, incomeBySource,
-  addDaysStr, weekStart, rangeTotals, bucketSpendRange, topExpensesRange, entriesOnDay, weekDailySeries, weekdaySpend, monthStats,
-  weekendSplit, spendByDate, tagsSummary, tagStats, proposeDistribution, lastNDaysSeries, filterBucket, filterMethod, consumptionEntries, spendByMethod, anomalyCallouts, netWorthSeries,
+  bucketSpend, cumulativeDaily, monthlyTotals, topExpenses, yearTotals, bucketSpendYear, yearSummary,
+  addDaysStr, weekStart, rangeTotals, bucketSpendRange, topExpensesRange, entriesOnDay, weekDailySeries, monthStats,
+  spendByDate, tagsSummary, tagStats, proposeDistribution, lastNDaysSeries, filterBucket, filterMethod, consumptionEntries, spendByMethod, anomalyCallouts, netWorthSeries,
+  dailySpendSeries, weeklyTotals, monthPace, categoryTrend, weekVsLastWeek, yearMonthlyTrend, filterSource, incomeBySourceRange, incomeEntriesRange,
 } from "../lib/logic.js";
 import { useApp as useAppCtx } from "../context/AppContext.jsx";
 import { CREDIT_SOURCES } from "../lib/format.js";
@@ -14,6 +15,7 @@ import { ChevronLeft, ChevronRight, ChevronDown, Plane } from "lucide-react";
 import CalendarPicker from "../components/CalendarPicker.jsx";
 import CategoryChips from "../components/CategoryChips.jsx";
 import MethodChips from "../components/MethodChips.jsx";
+import SourceChips from "../components/SourceChips.jsx";
 import { bucketColor, PALETTE } from "../components/Icons.jsx";
 import DonutChart from "../components/DonutChart.jsx";
 import YearHeatmap from "../components/YearHeatmap.jsx";
@@ -29,6 +31,10 @@ import {
   CartesianGrid,
   BarChart,
   Bar,
+  ComposedChart,
+  LineChart,
+  Line,
+  ReferenceLine,
 } from "recharts";
 
 const tooltipStyle = {
@@ -49,11 +55,14 @@ export default function Reports({ month, setMonth, reportTarget, go: goView }) {
   const [mode, setMode] = useState("month"); // "day" | "week" | "month" | "year"
   const [bucketFilter, setBucketFilter] = useState([]); // multi-select category filter shared across period tabs
   const [methodFilter, setMethodFilter] = useState([]); // multi-select payment-method filter (cash / account ids)
+  const [income, setIncome] = useState(false); // Expenses | Income switch
+  const [sourceFilter, setSourceFilter] = useState([]); // income-source filter (credit_source keys)
 
   // jump requests from split panels ("view this day/week/month")
   useEffect(() => {
     if (!reportTarget) return;
     setMode(reportTarget.mode);
+    setIncome(false);
     if (reportTarget.mode === "month" && reportTarget.date) setMonth(reportTarget.date.slice(0, 7));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reportTarget?.nonce]);
@@ -80,6 +89,26 @@ export default function Reports({ month, setMonth, reportTarget, go: goView }) {
         ))}
       </div>
 
+      {mode !== "tags" && (
+        <div className="mb-4 flex gap-1 rounded-full border border-[#e2e8f0]/10 bg-[#1c1b1b] p-1">
+          {[
+            [false, "Expenses"],
+            [true, "Income"],
+          ].map(([v, label]) => (
+            <button
+              key={label}
+              onClick={() => setIncome(v)}
+              className={
+                "flex-1 cursor-pointer rounded-full py-2 font-mono text-[12px] font-medium uppercase tracking-[0.05em] transition " +
+                (income === v ? "bg-[#353534] text-[#e5e2e1]" : "text-[#8e9195] hover:text-[#c5c6cb]")
+              }
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* trips are groupings, not time periods — separate entry point */}
       <button
         onClick={() => setMode(mode === "tags" ? "month" : "tags")}
@@ -90,17 +119,21 @@ export default function Reports({ month, setMonth, reportTarget, go: goView }) {
       >
         <Plane size={14} /> Labels
       </button>
-      {mode !== "tags" && <CategoryChips multi value={bucketFilter} onChange={setBucketFilter} />}
-      {mode !== "tags" && <MethodChips value={methodFilter} onChange={setMethodFilter} />}
+      {mode !== "tags" && !income && <CategoryChips multi value={bucketFilter} onChange={setBucketFilter} />}
+      {mode !== "tags" && !income && <MethodChips value={methodFilter} onChange={setMethodFilter} />}
+      {mode !== "tags" && income && <SourceChips value={sourceFilter} onChange={setSourceFilter} hide={["split_return"]} />}
 
-      {mode === "day" && (
+      {mode !== "tags" && income && (
+        <IncomeInsights key={mode} mode={mode} month={month} setMonth={setMonth} sourceFilter={sourceFilter} />
+      )}
+      {!income && mode === "day" && (
         <DayInsights key={reportTarget?.nonce || "d"} initialDate={reportTarget?.mode === "day" ? reportTarget.date : undefined} bucketFilter={bucketFilter} methodFilter={methodFilter} />
       )}
-      {mode === "week" && (
+      {!income && mode === "week" && (
         <WeekInsights key={reportTarget?.nonce || "w"} initialDate={reportTarget?.mode === "week" ? reportTarget.date : undefined} bucketFilter={bucketFilter} methodFilter={methodFilter} />
       )}
-      {mode === "month" && <MonthReports month={month} setMonth={setMonth} bucketFilter={bucketFilter} methodFilter={methodFilter} goView={goView} />}
-      {mode === "year" && <YearReports month={month} bucketFilter={bucketFilter} methodFilter={methodFilter} />}
+      {!income && mode === "month" && <MonthReports month={month} setMonth={setMonth} bucketFilter={bucketFilter} methodFilter={methodFilter} goView={goView} />}
+      {!income && mode === "year" && <YearReports month={month} bucketFilter={bucketFilter} methodFilter={methodFilter} />}
       {mode === "tags" && <TagInsights />}
     </>
   );
@@ -299,8 +332,7 @@ function WeekInsights({ initialDate, bucketFilter, methodFilter }) {
   const tAll = rangeTotals(entries, start, end);
   const prev = rangeTotals(fEntries, addDaysStr(start, -7), addDaysStr(start, -1));
   const series = weekDailySeries(fEntries, start);
-  let run = 0;
-  const cumSeries = series.map((d) => ({ ...d, cum: (run += d.spent) }));
+  const vsWeek = weekVsLastWeek(fEntries, start);
   const spend = bucketSpendRange(fEntries, start, end);
   const top = topExpensesRange(fEntries, start, end, 5);
   const vsPrev = deltaText(t.spent, prev.spent);
@@ -360,21 +392,17 @@ function WeekInsights({ initialDate, bucketFilter, methodFilter }) {
       </div>
 
       <div className="card">
-        <div className="card-title">Cumulative through the week{fLabel ? ` · ${fLabel}` : ""}</div>
-        <ResponsiveContainer width="100%" height={190}>
-          <AreaChart data={cumSeries} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-            <defs>
-              <linearGradient id="weekCumGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#b1a3cd" stopOpacity={0.3} />
-                <stop offset="100%" stopColor="#b1a3cd" stopOpacity={0.02} />
-              </linearGradient>
-            </defs>
+        <div className="card-title">This week vs last week{fLabel ? ` · ${fLabel}` : ""}</div>
+        <ResponsiveContainer width="100%" height={200}>
+          <BarChart data={vsWeek} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.15} vertical={false} />
             <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={false} />
             <YAxis tick={axisTick} tickLine={false} axisLine={false} tickFormatter={compact} width={44} />
-            <Tooltip {...tooltipStyle} cursor={false} formatter={(v) => [fmt(v), "spent so far"]} />
-            <Area type="monotone" dataKey="cum" stroke="#b1a3cd" strokeWidth={2.5} fill="url(#weekCumGrad)" />
-          </AreaChart>
+            <Tooltip {...tooltipStyle} cursor={false} formatter={(v) => fmt(v)} />
+            <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
+            <Bar activeBar={{ fillOpacity: 1 }} name="This week" dataKey="cur" fill="#c1c7cf" radius={[5, 5, 0, 0]} fillOpacity={0.85} />
+            <Bar activeBar={{ fillOpacity: 1 }} name="Last week" dataKey="prev" fill="#b1a3cd" radius={[5, 5, 0, 0]} fillOpacity={0.6} />
+          </BarChart>
         </ResponsiveContainer>
       </div>
 
@@ -408,6 +436,7 @@ function YearReports({ month, bucketFilter, methodFilter }) {
   const mNames = methodFilter.map((m) => (m === "cash" ? "Cash / UPI" : (accounts || []).find((a) => a.id === m)?.name || "Card"));
   const fLabel = [...bucketFilter, ...mNames].join(" + ");
   const rows = yearTotals(fEntries, String(year)).map((r) => ({ ...r, label: shortMonth(r.month) }));
+  const trend = yearMonthlyTrend(fEntries, String(year), todayStr()).map((r) => ({ ...r, label: shortMonth(r.month) }));
   const sum = yearSummary(fEntries, String(year));
   const byBucket = bucketSpendYear(fEntries, String(year));
   const bucketRows = Object.entries(byBucket).sort((a, b) => b[1] - a[1]);
@@ -464,28 +493,17 @@ function YearReports({ month, bucketFilter, methodFilter }) {
       </div>
 
       <div className="card">
-        <div className="card-title">Cumulative through {year}{fLabel ? ` · ${fLabel}` : ""}</div>
+        <div className="card-title">Monthly spend, {year}{fLabel ? ` · ${fLabel}` : ""}</div>
         <ResponsiveContainer width="100%" height={200}>
-          <AreaChart
-            data={rows.reduce((acc, r) => {
-              const prev = acc.length ? acc[acc.length - 1].cum : 0;
-              acc.push({ label: r.label, cum: prev + r.spent });
-              return acc;
-            }, [])}
-            margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
-          >
-            <defs>
-              <linearGradient id="yearCumGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#c1c7cf" stopOpacity={0.3} />
-                <stop offset="100%" stopColor="#c1c7cf" stopOpacity={0.02} />
-              </linearGradient>
-            </defs>
+          <LineChart data={trend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.15} vertical={false} />
             <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={false} interval={0} />
             <YAxis tick={axisTick} tickLine={false} axisLine={false} tickFormatter={compact} width={44} />
             <Tooltip {...tooltipStyle} cursor={false} formatter={(v) => fmt(v)} />
-            <Area type="monotone" dataKey="cum" name="Spent so far" stroke="#c1c7cf" strokeWidth={2.5} fill="url(#yearCumGrad)" />
-          </AreaChart>
+            <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
+            <Line type="monotone" dataKey="spent" name="Spent" stroke="#c1c7cf" strokeWidth={2.5} dot={{ r: 2.5 }} />
+            <Line type="monotone" dataKey="avg3" name="3-month average" stroke="#b1a3cd" strokeWidth={2} strokeDasharray="4 4" dot={false} />
+          </LineChart>
         </ResponsiveContainer>
       </div>
 
@@ -560,29 +578,6 @@ function NetWorthCard() {
           <Area type="monotone" dataKey="net" stroke="#8fbfa8" strokeWidth={2.5} fill="url(#nwGrad)" />
         </AreaChart>
       </ResponsiveContainer>
-    </div>
-  );
-}
-
-const SOURCE_COLORS = { salary: "#8fbfa8", opening_balance: "#c1c7cf", other: "#b1a3cd" };
-
-function IncomePie({ month }) {
-  const { entries } = useApp();
-  const bySource = incomeBySource(entries, month);
-  const data = Object.entries(bySource).map(([k, value]) => ({
-    key: k,
-    name: CREDIT_SOURCES[k] || k,
-    value,
-  }));
-  if (!data.length) return null;
-  const colorFor = (name) => {
-    const d = data.find((x) => x.name === name);
-    return SOURCE_COLORS[d?.key] || "#9b9b99";
-  };
-  return (
-    <div className="card">
-      <div className="card-title">Income by source</div>
-      <DonutChart data={data} colorFor={colorFor} height={215} legend />
     </div>
   );
 }
@@ -796,12 +791,14 @@ function MonthReports({ month, setMonth, bucketFilter, methodFilter, goView }) {
   const spend = bucketSpend(fEntries, month); // respects the filter (empty filter = everything)
   const pieData = Object.entries(spend).map(([name, value]) => ({ name, value }));
   const daily = cumulativeDaily(fEntries, month);
-  const months = monthlyTotals(fEntries, month, 6).map((r) => ({ ...r, label: shortMonth(r.month) }));
   const top = topExpenses(fEntries, month, 8);
   const stats = monthStats(fEntries, month, todayStr());
   const consumption = monthStats(consumptionEntries(fEntries), month, todayStr());
-  const byWeekday = weekdaySpend(fEntries, month);
-  const we = weekendSplit(fEntries, month, todayStr());
+  const dailySeries = dailySpendSeries(fEntries, month, todayStr());
+  const pace = monthPace(fEntries, month, todayStr());
+  const catTrend = bucketFilter.length
+    ? categoryTrend(fEntries, bucketFilter, month, 6).map((r) => ({ ...r, label: shortMonth(r.month) }))
+    : [];
   const anomalies = anomalyCallouts(entries, todayStr());
 
   return (
@@ -856,89 +853,214 @@ function MonthReports({ month, setMonth, bucketFilter, methodFilter, goView }) {
         </div>
       )}
 
-      {!fLabel && <IncomePie month={month} />}
-
       {!fLabel && <MethodPie month={month} />}
 
       <div className="card">
-        <div className="card-title">Spending through the month{fLabel ? ` · ${fLabel}` : ""}</div>
+        <div className="card-title">Daily spending{fLabel ? ` · ${fLabel}` : ""}</div>
         <ResponsiveContainer width="100%" height={220}>
-          <AreaChart data={daily} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-            <defs>
-              <linearGradient id="spendGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#8fbfb4" stopOpacity={0.35} />
-                <stop offset="100%" stopColor="#8fbfb4" stopOpacity={0.02} />
-              </linearGradient>
-            </defs>
+          <ComposedChart data={dailySeries} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.15} vertical={false} />
             <XAxis dataKey="day" tick={axisTick} tickLine={false} axisLine={false} interval={4} />
             <YAxis tick={axisTick} tickLine={false} axisLine={false} tickFormatter={compact} width={44} />
-            <Tooltip {...tooltipStyle} cursor={false} formatter={(v) => [fmt(v), "spent so far"]} labelFormatter={(d) => "Day " + d} />
-            <Area type="monotone" dataKey="cum" stroke="#8fbfb4" strokeWidth={2.5} fill="url(#spendGrad)" />
-          </AreaChart>
+            <Tooltip {...tooltipStyle} cursor={false} formatter={(v) => fmt(v)} labelFormatter={(d) => "Day " + d} />
+            <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
+            <Bar activeBar={{ fillOpacity: 1 }} name="Spent" dataKey="spent" fill="#c1c7cf" radius={[4, 4, 0, 0]} fillOpacity={0.7} />
+            <Line type="monotone" name="7-day average" dataKey="avg7" stroke="#b1a3cd" strokeWidth={2.5} dot={false} />
+          </ComposedChart>
         </ResponsiveContainer>
       </div>
+
+      <SpendTrendCard entries={fEntries} month={month} fLabel={fLabel} />
 
       <div className="card">
-        <div className="card-title">Last 6 months, income vs expenses</div>
-        <ResponsiveContainer width="100%" height={220}>
-          <BarChart data={months} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+        <div className="card-title">This month vs last month{fLabel ? ` · ${fLabel}` : ""}</div>
+        <ResponsiveContainer width="100%" height={210}>
+          <LineChart data={pace.rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.15} vertical={false} />
-            <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={false} />
+            <XAxis dataKey="day" tick={axisTick} tickLine={false} axisLine={false} interval={4} />
             <YAxis tick={axisTick} tickLine={false} axisLine={false} tickFormatter={compact} width={44} />
-            <Tooltip {...tooltipStyle} cursor={false} formatter={(v) => fmt(v)} />
+            <Tooltip {...tooltipStyle} cursor={false} formatter={(v) => fmt(v)} labelFormatter={(d) => "Day " + d} />
             <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
-            {!fLabel && <Bar activeBar={{ fillOpacity: 1 }} name="Income" dataKey="credited" fill="#8fbfa8" radius={[6, 6, 0, 0]} fillOpacity={0.75} />}
-            <Bar activeBar={{ fillOpacity: 1 }} name={fLabel ? fLabel : "Expenses"} dataKey="spent" fill="#d09c9c" radius={[6, 6, 0, 0]} fillOpacity={0.75} />
-          </BarChart>
+            <Line type="monotone" name="This month" dataKey="cur" stroke="#c1c7cf" strokeWidth={2.5} dot={false} />
+            <Line type="monotone" name="Last month" dataKey="prev" stroke="#b1a3cd" strokeWidth={2} strokeDasharray="4 4" dot={false} />
+          </LineChart>
         </ResponsiveContainer>
+        {pace.day > 0 && (
+          <p className="mt-1 text-center text-[11px] text-slate-500 dark:text-slate-400">
+            {pace.diff === 0
+              ? `Same as last month by day ${pace.day}`
+              : `${fmt(pace.diff)} ${pace.diff < 0 ? "less" : "more"} than last month by day ${pace.day}`}
+          </p>
+        )}
       </div>
 
-      {(we.weekendSpent > 0 || we.weekdaySpent > 0) && (
+      {catTrend.length > 0 && (
         <div className="card">
-          <div className="card-title">Weekends vs weekdays</div>
-          <div className="grid grid-cols-2 gap-2.5">
-            <StatTile
-              label="Weekend spending"
-              value={fmt(we.weekendSpent)}
-              sub={`${fmt(we.weekendAvg)}/day over ${we.weekendDays} day${we.weekendDays === 1 ? "" : "s"}`}
-            />
-            <StatTile
-              label="Weekday spending"
-              value={fmt(we.weekdaySpent)}
-              sub={`${fmt(we.weekdayAvg)}/day over ${we.weekdayDays} day${we.weekdayDays === 1 ? "" : "s"}`}
-            />
-          </div>
-          <div className="mt-3 flex h-2.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-            <div className="bar-anim h-full bg-pink-500" style={{ width: we.weekendPct + "%" }} />
-            <div className="bar-anim h-full bg-sky-500" style={{ width: 100 - we.weekendPct + "%" }} />
-          </div>
-          <p className="mt-2 text-center text-[11.5px] font-semibold text-slate-500 dark:text-slate-400">
-            <span className="text-pink-500">Weekends take {we.weekendPct}%</span> of your spending
-            {we.weekendAvg > we.weekdayAvg * 1.5 && we.weekdayAvg > 0 ? ", your expensive days" : ""}
-          </p>
+          <div className="card-title">Category trend</div>
+          <ResponsiveContainer width="100%" height={210}>
+            <LineChart data={catTrend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.15} vertical={false} />
+              <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={false} />
+              <YAxis tick={axisTick} tickLine={false} axisLine={false} tickFormatter={compact} width={44} />
+              <Tooltip {...tooltipStyle} cursor={false} formatter={(v) => fmt(v)} />
+              <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
+              {bucketFilter.map((b) => (
+                <Line key={b} type="monotone" dataKey={b} stroke={bucketColor(settings.buckets, b)} strokeWidth={2.5} dot={{ r: 2.5 }} />
+              ))}
+            </LineChart>
+          </ResponsiveContainer>
         </div>
       )}
 
       <div className="card">
-        <div className="card-title">Spend by weekday</div>
-        <ResponsiveContainer width="100%" height={190}>
-          <BarChart data={byWeekday} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.15} vertical={false} />
-            <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={false} />
-            <YAxis tick={axisTick} tickLine={false} axisLine={false} tickFormatter={compact} width={44} />
-            <Tooltip {...tooltipStyle} cursor={false} formatter={(v) => [fmt(v), "spent"]} />
-            <Bar activeBar={{ fillOpacity: 1 }} dataKey="spent" fill="#b1a3cd" radius={[6, 6, 0, 0]} fillOpacity={0.8} />
-          </BarChart>
-        </ResponsiveContainer>
-        <p className="mt-1 text-center text-[11px] text-slate-500 dark:text-slate-400">
-          spot your expensive weekdays. Weekends usually tell a story
-        </p>
+        <div className="card-title">Biggest expenses this month{fLabel ? ` · ${fLabel}` : ""}</div>
+        {top.length === 0 ? <Empty>No expenses this month</Empty> : top.map((e) => <EntryRow key={e.id} entry={e} />)}
+      </div>
+    </>
+  );
+}
+
+// is my spending going down? total per week (last 12) or per month (last 12)
+function SpendTrendCard({ entries, month, fLabel }) {
+  const [unit, setUnit] = useState("weeks");
+  const [y, mo] = month.split("-").map(Number);
+  const monthEnd = month + "-" + String(new Date(y, mo, 0).getDate()).padStart(2, "0");
+  const end = monthEnd < todayStr() ? monthEnd : todayStr();
+  const fmtD = (d) => new Date(d + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  const data =
+    unit === "weeks"
+      ? weeklyTotals(entries, end, 12).map((r) => ({ label: fmtD(r.start), spent: r.spent }))
+      : monthlyTotals(entries, month, 12).map((r) => ({ label: shortMonth(r.month), spent: r.spent }));
+  const avg = data.reduce((s, r) => s + r.spent, 0) / data.length;
+  return (
+    <div className="card">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <div className="card-title !mb-0">Spending trend{fLabel ? ` · ${fLabel}` : ""}</div>
+        <div className="flex gap-1.5">
+          {[
+            ["weeks", "Weeks"],
+            ["months", "Months"],
+          ].map(([u, label]) => (
+            <button key={u} onClick={() => setUnit(u)} className={"chip-filter flex-none " + (unit === u ? "chip-filter-on" : "")}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <ResponsiveContainer width="100%" height={210}>
+        <LineChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.15} vertical={false} />
+          <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={false} interval={2} />
+          <YAxis tick={axisTick} tickLine={false} axisLine={false} tickFormatter={compact} width={44} />
+          <Tooltip {...tooltipStyle} cursor={false} formatter={(v) => [fmt(v), "spent"]} />
+          <ReferenceLine y={avg} stroke="#6f7276" strokeDasharray="4 4" />
+          <Line type="monotone" dataKey="spent" stroke="#c1c7cf" strokeWidth={2.5} dot={{ r: 2.5 }} />
+        </LineChart>
+      </ResponsiveContainer>
+      <p className="mt-1 text-center text-[11px] text-slate-500 dark:text-slate-400">dashed line: average {fmt(avg)} per {unit === "weeks" ? "week" : "month"}</p>
+    </div>
+  );
+}
+
+// Income mode: income for the selected period, filtered by source
+function IncomeInsights({ mode, month, setMonth, sourceFilter }) {
+  const { entries } = useApp();
+  const [day, setDay] = useState(todayStr());
+  const [year, setYear] = useState(Number(month.slice(0, 4)));
+  const [calOpen, setCalOpen] = useState(false);
+  const src = useMemo(() => filterSource(entries, sourceFilter), [entries, sourceFilter]);
+  const fmtD = (d) => new Date(d + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+
+  let from = day;
+  let to = day;
+  if (mode === "week") {
+    from = weekStart(day);
+    to = addDaysStr(from, 6);
+  } else if (mode === "month") {
+    const [y, mo] = month.split("-").map(Number);
+    from = month + "-01";
+    to = month + "-" + String(new Date(y, mo, 0).getDate()).padStart(2, "0");
+  } else if (mode === "year") {
+    from = year + "-01-01";
+    to = year + "-12-31";
+  }
+
+  const list = incomeEntriesRange(src, from, to);
+  const total = list.reduce((s, e) => s + Number(e.amount), 0);
+  const bySource = Object.entries(incomeBySourceRange(src, from, to)).sort((a, b) => b[1] - a[1]);
+  const trend =
+    mode === "year"
+      ? yearTotals(src, String(year)).map((r) => ({ label: shortMonth(r.month), credited: r.credited }))
+      : weeklyTotals(src, to < todayStr() ? to : todayStr(), 12).map((r) => ({ label: fmtD(r.start), credited: r.credited }));
+
+  return (
+    <>
+      {mode === "month" && <MonthBar month={month} setMonth={setMonth} />}
+      {mode === "year" && (
+        <div className="mb-3.5 flex items-center justify-center gap-3.5">
+          <button className="icon-btn shadow-sm" onClick={() => setYear((y) => y - 1)}>‹</button>
+          <span className="min-w-[80px] text-center text-[15px] font-bold">{year}</span>
+          <button className="icon-btn shadow-sm" onClick={() => setYear((y) => y + 1)}>›</button>
+        </div>
+      )}
+      {(mode === "day" || mode === "week") && (
+        <RangeNav
+          label={mode === "day" ? dayLabel(day) : `${fmtD(from)} – ${fmtD(to)}`}
+          onPrev={() => setDay(addDaysStr(day, mode === "day" ? -1 : -7))}
+          onNext={() => setDay(addDaysStr(day, mode === "day" ? 1 : 7))}
+          onLabelClick={() => setCalOpen((o) => !o)}
+          calOpen={calOpen}
+        />
+      )}
+      {calOpen && (mode === "day" || mode === "week") && (
+        <div className="card">
+          <CalendarPicker
+            value={from}
+            weekMode={mode === "week"}
+            onPick={(d) => {
+              setDay(d);
+              setCalOpen(false);
+            }}
+          />
+        </div>
+      )}
+
+      <div className="card text-center">
+        <div className="card-title">Income</div>
+        <div className="text-[22px] font-extrabold text-emerald-600 dark:text-emerald-400">{fmt(total)}</div>
       </div>
 
       <div className="card">
-        <div className="card-title">Biggest expenses this month{fLabel ? ` · ${fLabel}` : ""}</div>
-        {top.length === 0 ? <Empty>No expenses this month</Empty> : top.map((e) => <EntryRow key={e.id} entry={e} />)}
+        <div className="card-title">Income trend</div>
+        <ResponsiveContainer width="100%" height={200}>
+          <LineChart data={trend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+            <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.15} vertical={false} />
+            <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={false} interval={mode === "year" ? 0 : 2} />
+            <YAxis tick={axisTick} tickLine={false} axisLine={false} tickFormatter={compact} width={44} />
+            <Tooltip {...tooltipStyle} cursor={false} formatter={(v) => [fmt(v), "received"]} />
+            <Line type="monotone" dataKey="credited" stroke="#8fbfa8" strokeWidth={2.5} dot={{ r: 2.5 }} />
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
+
+      <div className="card">
+        <div className="card-title">By source</div>
+        {bySource.length === 0 ? (
+          <Empty>No income in this period</Empty>
+        ) : (
+          bySource.map(([k, v]) => (
+            <div key={k} className="flex items-center gap-2.5 border-b border-slate-100 py-2.5 last:border-b-0 dark:border-slate-800">
+              <span className="flex-1 text-sm font-semibold">{CREDIT_SOURCES[k] || k}</span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">{total ? Math.round((v / total) * 100) + "%" : ""}</span>
+              <span className="text-sm font-bold">{fmt(v)}</span>
+            </div>
+          ))
+        )}
+      </div>
+
+      <div className="card">
+        <div className="card-title">Income entries</div>
+        {list.length === 0 ? <Empty>No income in this period</Empty> : list.map((e) => <EntryRow key={e.id} entry={e} />)}
       </div>
     </>
   );

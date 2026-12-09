@@ -3,13 +3,13 @@ import { CREDIT_SOURCES } from "../lib/format.js";
 
 // income-source filter capsules: one per distinct credit_source in active
 // credit entries. Multi-select like MethodChips; empty value = all sources.
-export default function SourceChips({ value, onChange }) {
+export default function SourceChips({ value, onChange, hide = [] }) {
   const { entries } = useApp();
   const keys = [
     ...new Set(
       entries.filter((e) => e.status === "active" && e.type === "credit").map((e) => e.credit_source || "other")
     ),
-  ];
+  ].filter((k) => !hide.includes(k));
   if (!keys.length) return null;
 
   return (
@@ -25,7 +25,7 @@ export default function SourceChips({ value, onChange }) {
             onClick={() => onChange(active ? value.filter((x) => x !== k) : [...value, k])}
             className={"chip-filter flex-none " + (active ? "chip-filter-on" : "")}
           >
-            {CREDIT_SOURCES[k] || k}
+            {CREDIT_SOURCES[k] || (k === "split_return" ? "Split return" : k)}
           </button>
         );
       })}

@@ -773,3 +773,103 @@ export const limitCrossings = (entries, settings, draft) => {
     .filter((c) => c.after > c.limit)
     .map((c) => ({ ...c, exceedBy: c.after - c.limit, alreadyOver: c.over }));
 };
+
+// ---- trends (Graphs tab): how spending changes over time, not running totals ----
+
+// spend per day of month m (up to today for the current month) plus a 7-day
+// rolling average that looks back into the previous month → [{day, date, spent, avg7}]
+export const dailySpendSeries = (entries, m, today) => {
+  const [y, mo] = m.split("-").map(Number);
+  let days = new Date(y, mo, 0).getDate();
+  if (today.slice(0, 7) === m) days = Number(today.slice(8, 10));
+  else if (today.slice(0, 7) < m) days = 0;
+  const byDate = spendByDate(entries);
+  const out = [];
+  for (let d = 1; d <= days; d++) {
+    const date = m + "-" + pad2(d);
+    let sum = 0;
+    for (let i = 0; i < 7; i++) sum += byDate[addDaysStr(date, -i)] || 0;
+    out.push({ day: d, date, spent: byDate[date] || 0, avg7: sum / 7 });
+  }
+  return out;
+};
+
+// last n Monday-start weeks ending with the week of endDay → [{start, credited, spent}]
+export const weeklyTotals = (entries, endDay, n = 12) => {
+  const last = weekStart(endDay);
+  const out = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const start = addDaysStr(last, -7 * i);
+    out.push({ start, ...rangeTotals(entries, start, addDaysStr(start, 6)) });
+  }
+  return out;
+};
+
+// this month vs last month, cumulative by day of month. cur stops at today
+// for the current month (null after). diff = cur − prev at that day.
+export const monthPace = (entries, m, today) => {
+  const [y, mo] = m.split("-").map(Number);
+  const p = new Date(y, mo - 2, 1);
+  const prevM = p.getFullYear() + "-" + pad2(p.getMonth() + 1);
+  const cur = cumulativeDaily(entries, m);
+  const prev = cumulativeDaily(entries, prevM);
+  const upto = today.slice(0, 7) === m ? Number(today.slice(8, 10)) : today.slice(0, 7) < m ? 0 : cur.length;
+  const prevAt = (d) => (prev.length ? prev[Math.min(d, prev.length) - 1].cum : 0);
+  const rows = [];
+  for (let d = 1; d <= Math.max(cur.length, prev.length); d++) {
+    rows.push({ day: d, cur: d <= upto ? cur[d - 1].cum : null, prev: d <= prev.length ? prev[d - 1].cum : null });
+  }
+  return { rows, day: upto, diff: upto ? cur[upto - 1].cum - prevAt(upto) : 0 };
+};
+
+// spend per bucket for the last n months ending at m → [{month, [bucket]: spent}]
+export const categoryTrend = (entries, buckets, m, n = 6) =>
+  monthlyTotals(entries, m, n).map((r) => {
+    const map = bucketSpend(entries, r.month);
+    const row = { month: r.month };
+    for (const b of buckets) row[b] = map[b] || 0;
+    return row;
+  });
+
+// each weekday of the week at start vs the week before → [{label, cur, prev}]
+export const weekVsLastWeek = (entries, start) => {
+  const prev = weekDailySeries(entries, addDaysStr(start, -7));
+  return weekDailySeries(entries, start).map((d, i) => ({ label: d.label, cur: d.spent, prev: prev[i].spent }));
+};
+
+// monthly spend for a year with a 3-month rolling average (looks back into the
+// previous year). Months after today's month are null → [{month, spent, avg3}]
+export const yearMonthlyTrend = (entries, year, today) =>
+  yearTotals(entries, year).map((r) => {
+    if (r.month > today.slice(0, 7)) return { month: r.month, spent: null, avg3: null };
+    const [y, mo] = r.month.split("-").map(Number);
+    let sum = 0;
+    for (let i = 0; i < 3; i++) {
+      const d = new Date(y, mo - 1 - i, 1);
+      sum += monthSpend(entries, d.getFullYear() + "-" + pad2(d.getMonth() + 1));
+    }
+    return { month: r.month, spent: r.spent, avg3: sum / 3 };
+  });
+
+// ---- income (Graphs tab income mode) ----
+// income = active credits, split returns excluded; missing source = "other".
+// sources: array of credit_source keys, empty = all. Returns credits only.
+export const filterSource = (entries, sources) =>
+  statEntries(entries).filter(
+    (e) => e.type === "credit" && (!sources || !sources.length || sources.includes(e.credit_source || "other"))
+  );
+
+export const incomeBySourceRange = (entries, from, to) => {
+  const map = {};
+  for (const e of statEntries(entries)) {
+    if (e.type !== "credit" || !inRange(e, from, to)) continue;
+    const s = e.credit_source || "other";
+    map[s] = (map[s] || 0) + Number(e.amount);
+  }
+  return map;
+};
+
+export const incomeEntriesRange = (entries, from, to) =>
+  statEntries(entries)
+    .filter((e) => e.type === "credit" && inRange(e, from, to))
+    .sort((a, b) => b.date.localeCompare(a.date) || (b.created_at || "").localeCompare(a.created_at || ""));
