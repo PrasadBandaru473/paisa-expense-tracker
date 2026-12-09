@@ -1,29 +1,70 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useApp } from "../context/AppContext.jsx";
 import { fmt, todayStr } from "../lib/format.js";
-import { accountOutstanding } from "../lib/logic.js";
+import { accountOutstanding, cardStatement } from "../lib/logic.js";
 import { IconTile } from "./Icons.jsx";
 import KebabMenu from "./KebabMenu.jsx";
 import Select from "./Select.jsx";
-import { CreditCard, Clock, Plus, Pencil, Trash2, Banknote, ShoppingCart } from "lucide-react";
+import { CreditCard, Clock, Plus, Pencil, Trash2, Banknote, ShoppingCart, List } from "lucide-react";
 import SectionHead from "./SectionHead.jsx";
 import { confirmDlg, alertDlg } from "../lib/dialog.js";
 
 const KIND_LABEL = { credit_card: "Credit card", pay_later: "Pay later" };
+const fmtD = (d) => new Date(d + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+
+// short bill line for a card with a bill generation day
+export const billLine = (st) => {
+  const unbilled = st.unbilled > 0 ? ` · ${fmt(st.unbilled)} unbilled` : "";
+  if (st.status === "overdue") return `Overdue ${fmt(st.remaining)} since ${fmtD(st.dueDate)}`;
+  if (st.remaining > 0) return `Bill ${fmt(st.remaining)}${st.dueDate ? ` due ${fmtD(st.dueDate)}` : ""}${unbilled}`;
+  return (st.status === "paid" ? "Bill paid" : "No bill") + unbilled;
+};
+
+// bill payment panel: cash goes out, dues go down
+export function PayBillPanel({ account, out, amount, onClose }) {
+  const { payAccountBill } = useApp();
+  const [payAmt, setPayAmt] = useState(String(amount));
+  const doPay = async () => {
+    const amt = parseFloat(payAmt);
+    if (!(amt > 0)) return alertDlg("Enter the payment amount");
+    if (amt > out && !await confirmDlg(`That's more than the ${fmt(out)} due. Record anyway?`)) return;
+    if (await payAccountBill(account.id, amt, todayStr())) onClose();
+  };
+  return (
+    <div className="mt-3 rounded-xl bg-slate-50 p-3 dark:bg-slate-800/40">
+      <span className="mini-lbl">Bill payment: cash goes out, dues go down, not counted as spending</span>
+      <div className="mt-1 flex items-center gap-2">
+        <div className="relative flex-1">
+          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 dark:text-slate-500">₹</span>
+          <input
+            className="inp w-full !py-2 !pl-7 !text-sm font-bold"
+            type="number" min="0"
+            value={payAmt}
+            onChange={(e) => setPayAmt(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && doPay()}
+            autoFocus
+          />
+        </div>
+        <button className="chip chip-primary !px-4 !py-2" onClick={doPay}>Record</button>
+        <button className="chip !px-3 !py-2" onClick={onClose}>Cancel</button>
+      </div>
+    </div>
+  );
+}
 
 // Credit cards & pay-later accounts: swipes count as spending immediately,
 // cash only moves when you pay the bill.
-export default function AccountsCard({ go, onAddSpend, onOpenInfo }) {
+export default function AccountsCard({ go, onAddSpend, onOpenInfo, onOpenCards, editId }) {
   const app = useApp();
-  const { entries, accounts, addAccount, updateAccount, removeAccount, payAccountBill } = app;
+  const { entries, accounts, addAccount, updateAccount, removeAccount } = app;
   const list = accounts || [];
   const [form, setForm] = useState(null); // null | {} (new) | {id} (edit)
   const [fName, setFName] = useState("");
   const [fKind, setFKind] = useState("credit_card");
   const [fLimit, setFLimit] = useState("");
   const [fDay, setFDay] = useState("");
+  const [fStmt, setFStmt] = useState("");
   const [payFor, setPayFor] = useState(null); // account id with pay panel open
-  const [payAmt, setPayAmt] = useState("");
 
   const openForm = (a) => {
     setForm(a ? { id: a.id } : {});
@@ -31,7 +72,15 @@ export default function AccountsCard({ go, onAddSpend, onOpenInfo }) {
     setFKind(a ? a.kind : "credit_card");
     setFLimit(a && a.credit_limit ? String(a.credit_limit) : "");
     setFDay(a && a.bill_day ? String(a.bill_day) : "");
+    setFStmt(a && a.statement_day ? String(a.statement_day) : "");
   };
+
+  // opened from the Cards page to set the bill and due days
+  useEffect(() => {
+    const a = editId && list.find((x) => x.id === editId);
+    if (a) openForm(a);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editId]);
 
   const saveForm = async () => {
     if (!fName.trim()) return alertDlg("Give the account a name");
@@ -40,6 +89,7 @@ export default function AccountsCard({ go, onAddSpend, onOpenInfo }) {
       kind: fKind,
       credit_limit: parseFloat(fLimit) || null,
       bill_day: Math.min(31, Math.max(1, parseInt(fDay))) || null,
+      statement_day: Math.min(31, Math.max(1, parseInt(fStmt))) || null,
     };
     const ok = form?.id
       ? await updateAccount({ ...list.find((x) => x.id === form.id), ...fields }, "Account updated ✓")
@@ -51,16 +101,6 @@ export default function AccountsCard({ go, onAddSpend, onOpenInfo }) {
     const warn = out !== 0 ? ` It still shows ${fmt(out)} outstanding. Its transactions stay in History.` : "";
     if (!await confirmDlg(`Delete "${a.name}"?${warn}`)) return;
     removeAccount(a.id);
-  };
-
-  const doPay = async (a, out) => {
-    const amt = parseFloat(payAmt);
-    if (!(amt > 0)) return alertDlg("Enter the payment amount");
-    if (amt > out && !await confirmDlg(`That's more than the ${fmt(out)} due. Record anyway?`)) return;
-    if (await payAccountBill(a.id, amt, todayStr())) {
-      setPayFor(null);
-      setPayAmt("");
-    }
   };
 
   if (!list.length && form === null) {
@@ -80,28 +120,29 @@ export default function AccountsCard({ go, onAddSpend, onOpenInfo }) {
 
   return (
     <>
-    <SectionHead>Cards &amp; Pay Later</SectionHead>
+    <SectionHead action="See all" onAction={() => onOpenCards(null)}>Cards &amp; Pay Later</SectionHead>
     <div className="card">
       {list.map((a) => {
         const out = accountOutstanding(entries, a);
+        const st = cardStatement(entries, a, todayStr());
         const overLimit = a.credit_limit && out > a.credit_limit;
         const pct = a.credit_limit ? Math.round(Math.min(100, (Math.max(0, out) / a.credit_limit) * 100)) : null;
         return (
           <div key={a.id} className="mb-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 last:mb-0 dark:border-slate-700/50 dark:bg-slate-800/30">
             <div className="flex items-center gap-3">
-              {/* tap the account itself → its transactions in History */}
+              {/* tap the account itself → its bills on the Cards page */}
               <button
                 type="button"
                 className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left"
-                onClick={() => onOpenInfo && onOpenInfo(a.id)}
-                title="View this account's transactions"
+                onClick={() => onOpenCards(a.id)}
+                title="View this card's bills"
               >
                 <IconTile Icon={a.kind === "pay_later" ? Clock : CreditCard} size={40} iconSize={18} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-bold">{a.name}</span>
                   <span className="mt-0.5 block text-[11.5px] text-slate-500 dark:text-slate-400">
                     {KIND_LABEL[a.kind] || a.kind}
-                    {a.bill_day ? ` · bill due ~${a.bill_day}${["st", "nd", "rd"][a.bill_day - 1] || "th"} of month` : ""}
+                    {st ? ` · ${billLine(st)}` : a.bill_day ? ` · bill due ~${a.bill_day}${["st", "nd", "rd"][a.bill_day - 1] || "th"} of month` : ""}
                   </span>
                 </span>
               </button>
@@ -109,6 +150,7 @@ export default function AccountsCard({ go, onAddSpend, onOpenInfo }) {
                 title="Account actions"
                 items={[
                   { Icon: ShoppingCart, label: "Add spend", onClick: () => onAddSpend(a.id) },
+                  { Icon: List, label: "Transactions", onClick: () => onOpenInfo(a.id) },
                   { Icon: Pencil, label: "Edit", onClick: () => openForm(a) },
                   { Icon: Trash2, label: "Delete", danger: true, onClick: () => onDelete(a, out) },
                 ]}
@@ -125,10 +167,7 @@ export default function AccountsCard({ go, onAddSpend, onOpenInfo }) {
               {out > 0 && payFor !== a.id && (
                 <button
                   className="chip chip-primary !px-4 !py-2"
-                  onClick={() => {
-                    setPayFor(a.id);
-                    setPayAmt(String(out));
-                  }}
+                  onClick={() => setPayFor(a.id)}
                 >
                   <Banknote size={13} /> Record bill
                 </button>
@@ -136,24 +175,7 @@ export default function AccountsCard({ go, onAddSpend, onOpenInfo }) {
             </div>
 
             {payFor === a.id && (
-              <div className="mt-3 rounded-xl bg-slate-50 p-3 dark:bg-slate-800/40">
-                <span className="mini-lbl">Bill payment: cash goes out, dues go down, not counted as spending</span>
-                <div className="mt-1 flex items-center gap-2">
-                  <div className="relative flex-1">
-                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 dark:text-slate-500">₹</span>
-                    <input
-                      className="inp w-full !py-2 !pl-7 !text-sm font-bold"
-                      type="number" min="0"
-                      value={payAmt}
-                      onChange={(e) => setPayAmt(e.target.value)}
-                      onKeyDown={(e) => e.key === "Enter" && doPay(a, out)}
-                      autoFocus
-                    />
-                  </div>
-                  <button className="chip chip-primary !px-4 !py-2" onClick={() => doPay(a, out)}>Record</button>
-                  <button className="chip !px-3 !py-2" onClick={() => setPayFor(null)}>Cancel</button>
-                </div>
-              </div>
+              <PayBillPanel account={a} out={out} amount={st?.remaining > 0 ? st.remaining : out} onClose={() => setPayFor(null)} />
             )}
 
             {a.credit_limit ? (
@@ -203,7 +225,11 @@ export default function AccountsCard({ go, onAddSpend, onOpenInfo }) {
               <input className="inp w-full !py-2 !text-xs" type="number" min="0" placeholder="0" value={fLimit} onChange={(e) => setFLimit(e.target.value)} />
             </div>
             <div>
-              <span className="mini-lbl">Bill day (1–31, optional)</span>
+              <span className="mini-lbl">Bill generated on (day)</span>
+              <input className="inp w-full !py-2 !text-xs" type="number" min="1" max="31" placeholder="28" value={fStmt} onChange={(e) => setFStmt(e.target.value)} />
+            </div>
+            <div>
+              <span className="mini-lbl">Payment due on (day)</span>
               <input className="inp w-full !py-2 !text-xs" type="number" min="1" max="31" placeholder="15" value={fDay} onChange={(e) => setFDay(e.target.value)} />
             </div>
           </div>

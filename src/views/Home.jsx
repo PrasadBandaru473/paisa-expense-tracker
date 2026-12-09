@@ -2,7 +2,7 @@ import { useApp } from "../context/AppContext.jsx";
 import QuickAdd from "../components/QuickAdd.jsx";
 import EntryRow, { Empty } from "../components/EntryRow.jsx";
 import { fmt, todayStr } from "../lib/format.js";
-import { bucketSpend, sentOutItems, sentOutOpenTotal, accountAlerts, detectRecurring, emiAlerts, emiMonths, emiPaidCount, emiFinished, emiPaidInMonth, totalAccountDues } from "../lib/logic.js";
+import { bucketSpend, sentOutItems, sentOutOpenTotal, accountAlerts, detectRecurring, emiAlerts, emiMonths, emiPaidCount, emiFinished, emiPaidInMonth, totalAccountDues, statementDates } from "../lib/logic.js";
 import { exportBackup, backupOverdue } from "../lib/backup.js";
 import { uid } from "../lib/format.js";
 import { IconTile, bucketIcon, bucketColor } from "../components/Icons.jsx";
@@ -15,7 +15,9 @@ import LimitsCard from "../components/LimitsCard.jsx";
 import { collectGroups } from "../lib/collect.js";
 import { confirmDlg } from "../lib/dialog.js";
 
-export default function Home({ month, setMonth, openEdit, go, addAccountSpend, openAccountHistory }) {
+const fmtD = (d) => new Date(d + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+
+export default function Home({ month, setMonth, openEdit, go, addAccountSpend, openAccountHistory, openCards, accountEditId }) {
   const app = useApp();
   const { entries, debts, settings, accounts, payAccountBill, emis, payEmi } = app;
   const alerts = accountAlerts(entries, accounts, todayStr());
@@ -95,36 +97,46 @@ export default function Home({ month, setMonth, openEdit, go, addAccountSpend, o
               </button>
             </div>
           ))}
-          {alerts.map((al) => (
-            <div key={al.account.id + (al.due ? "d" : "l")} className="flex items-center gap-3 border-b border-slate-100 py-2 first:pt-0 last:border-b-0 last:pb-0 dark:border-slate-800">
-              <IconTile Icon={al.due ? CreditCard : AlertTriangle} size={36} iconSize={16} />
-              <div className="min-w-0 flex-1 text-sm">
-                {al.due ? (
-                  <>
-                    <b>{al.account.name}</b> bill {fmt(al.outstanding)}{" "}
-                    <span className={al.due.daysLeft <= 1 ? "font-bold text-red-500" : ""}>
-                      {al.due.daysLeft === 0 ? "due today" : al.due.daysLeft === 1 ? "due tomorrow" : `due in ${al.due.daysLeft} days`}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <b>{al.account.name}</b> at <span className="font-bold text-red-500">{al.usagePct}% of limit</span>
-                  </>
+          {alerts.map((al) => {
+            // statement cards: only the unpaid bill is due
+            const amt = al.remaining ?? al.outstanding;
+            const bill = al.due || al.generated;
+            const dueDate = al.generated && statementDates(al.account, todayStr()).dueDate;
+            return (
+              <div key={al.account.id + (bill ? "d" : "l")} className="flex items-center gap-3 border-b border-slate-100 py-2 first:pt-0 last:border-b-0 last:pb-0 dark:border-slate-800">
+                <IconTile Icon={bill ? CreditCard : AlertTriangle} size={36} iconSize={16} />
+                <div className="min-w-0 flex-1 text-sm">
+                  {al.generated ? (
+                    <>
+                      <b>{al.account.name}</b> bill generated: {fmt(al.generated.amount)}{dueDate ? `, due ${fmtD(dueDate)}` : ""}
+                    </>
+                  ) : al.due ? (
+                    <>
+                      <b>{al.account.name}</b> bill {fmt(amt)}{" "}
+                      <span className={al.due.daysLeft <= 1 ? "font-bold text-red-500" : ""}>
+                        {al.due.daysLeft < 0 ? "overdue!" : al.due.daysLeft === 0 ? "due today" : al.due.daysLeft === 1 ? "due tomorrow" : `due in ${al.due.daysLeft} days`}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <b>{al.account.name}</b> at <span className="font-bold text-red-500">{al.usagePct}% of limit</span>
+                    </>
+                  )}
+                </div>
+                {bill && amt > 0 && (
+                  <button
+                    className="chip chip-primary !px-3.5 !py-1.5"
+                    onClick={async () => {
+                      if (await confirmDlg(`Record ${fmt(amt)} bill payment for ${al.account.name}? (cash goes out, dues clear)`))
+                        payAccountBill(al.account.id, amt, todayStr());
+                    }}
+                  >
+                    Record bill
+                  </button>
                 )}
               </div>
-              {al.due && (
-                <button
-                  className="chip chip-primary !px-3.5 !py-1.5"
-                  onClick={async () => {
-                    if (await confirmDlg(`Record ${fmt(al.outstanding)} bill payment for ${al.account.name}? (cash goes out, dues clear)`))
-                      payAccountBill(al.account.id, al.outstanding, todayStr());
-                  }}
-                >
-                  Record bill
-                </button>
-              )}
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -245,7 +257,7 @@ export default function Home({ month, setMonth, openEdit, go, addAccountSpend, o
 
       <LimitsCard month={month} go={go} />
 
-      <AccountsCard go={go} onAddSpend={addAccountSpend} onOpenInfo={openAccountHistory} />
+      <AccountsCard go={go} onAddSpend={addAccountSpend} onOpenInfo={openAccountHistory} onOpenCards={openCards} editId={accountEditId} />
 
       {(() => {
         const activeEmis = (emis || []).filter((x) => !x.closed_at && !emiFinished(entries, x));

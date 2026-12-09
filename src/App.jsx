@@ -9,6 +9,7 @@ const Reports = lazy(() => import("./views/Reports.jsx"));
 const SearchAll = lazy(() => import("./views/SearchAll.jsx"));
 const MonthReport = lazy(() => import("./views/MonthReport.jsx"));
 const Dues = lazy(() => import("./views/Dues.jsx"));
+const Cards = lazy(() => import("./views/Cards.jsx"));
 const Position = lazy(() => import("./views/Position.jsx"));
 const Guide = lazy(() => import("./views/Guide.jsx"));
 import Settings from "./views/Settings.jsx";
@@ -103,6 +104,8 @@ export default function App() {
   const [focusId, setFocusId] = useState(null); // history row to highlight + expand
   const [reportTarget, setReportTarget] = useState(null); // {mode, date, nonce}
   const [historyPreset, setHistoryPreset] = useState(null); // {methods, nonce} — open History pre-filtered
+  const [cardId, setCardId] = useState(null); // card shown on the Cards page
+  const [accountEditId, setAccountEditId] = useState(null); // card whose edit form opens on Home
 
   // cross-view jumps (return → parent bill, parent → day/week/month insights)
   useEffect(() => {
@@ -142,6 +145,7 @@ export default function App() {
       setPrefill(null);
     }
     setFocusId(null);
+    setAccountEditId(null);
     setView(v);
     window.scrollTo(0, 0);
   };
@@ -167,6 +171,14 @@ export default function App() {
   const openAccountHistory = (accountId) => {
     setHistoryPreset({ methods: [accountId], nonce: Date.now() });
     go("history");
+  };
+  const openCards = (accountId) => {
+    setCardId(accountId);
+    go("cards");
+  };
+  const editAccount = (accountId) => {
+    go("home");
+    setAccountEditId(accountId);
   };
 
   const shared = { month, setMonth, go, openEdit, payDebt };
@@ -198,7 +210,7 @@ export default function App() {
 
       <div key={view} className="animate-view px-5 pt-2">
         {view === "home" && <HomeHero month={month} setMonth={setMonth} go={go} />}
-        {view === "home" && <Home {...shared} addAccountSpend={addAccountSpend} openAccountHistory={openAccountHistory} />}
+        {view === "home" && <Home {...shared} addAccountSpend={addAccountSpend} openAccountHistory={openAccountHistory} openCards={openCards} accountEditId={accountEditId} />}
         {view === "add" && (
           <Add
             {...shared}
@@ -234,6 +246,11 @@ export default function App() {
         {view === "dues" && (
           <Suspense fallback={<div className="card h-40 animate-pulse" />}>
             <Dues go={go} payDebt={payDebt} />
+          </Suspense>
+        )}
+        {view === "cards" && (
+          <Suspense fallback={<div className="card h-40 animate-pulse" />}>
+            <Cards go={go} accountId={cardId} editAccount={editAccount} />
           </Suspense>
         )}
         {view === "position" && (
