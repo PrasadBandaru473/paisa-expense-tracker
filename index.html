@@ -13,9 +13,19 @@
     document.documentElement.classList.add("dark");
     document.documentElement.style.backgroundColor = "#131313";
   </script>
+  <style>
+    #splash { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: #131313; }
+    #splash b { font: 600 28px/1 "Geist", system-ui, sans-serif; letter-spacing: -0.02em; color: #e4e2e1; }
+    #splash i { display: flex; gap: 8px; }
+    #splash i span { width: 6px; height: 6px; border-radius: 50%; background: #c6c6c6; opacity: 0.3; animation: splash-pulse 1.2s ease-in-out infinite; }
+    #splash i span:nth-child(2) { animation-delay: 0.2s; }
+    #splash i span:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes splash-pulse { 0%, 100% { opacity: 0.3; } 50% { opacity: 0.9; } }
+    @media (prefers-reduced-motion: reduce) { #splash i span { animation: none; } }
+  </style>
 </head>
 <body>
-  <div id="root"></div>
+  <div id="root"><div id="splash"><b>Paisa</b><i><span></span><span></span><span></span></i></div></div>
   <script type="module" src="/src/main.jsx"></script>
   <script>
     if ("serviceWorker" in navigator && location.protocol === "https:") {
