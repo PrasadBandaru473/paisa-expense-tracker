@@ -251,27 +251,41 @@ export const LocalStore = {
 };
 
 // ---------- Cloud store (Supabase) ----------
+// Supabase returns at most 1000 rows per request, so read entries page by page
+const PAGE = 1000;
+const loadEntries = async (client) => {
+  const all = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await client
+      .from("entries")
+      .select("*")
+      .order("date", { ascending: false })
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(from, from + PAGE - 1);
+    if (error) throw error;
+    all.push(...(data || []));
+    if (!data || data.length < PAGE) return all;
+  }
+};
+
 export const CloudStore = {
   kind: "cloud",
   async loadAll() {
     const client = getClient();
     const [en, de, ac, em, se] = await Promise.all([
-      client
-        .from("entries")
-        .select("*")
-        .order("date", { ascending: false })
-        .order("created_at", { ascending: false }),
+      loadEntries(client),
       client.from("debts").select("*"),
       client.from("accounts").select("*"),
       client.from("emis").select("*"),
       client.from("app_settings").select("data").maybeSingle(),
     ]);
-    if (en.error) throw en.error;
     if (de.error) throw de.error;
     if (ac.error) throw ac.error;
     if (em.error) throw em.error;
+    if (se.error) throw se.error;
     return {
-      entries: en.data || [],
+      entries: en,
       debts: de.data || [],
       accounts: ac.data || [],
       emis: em.data || [],
