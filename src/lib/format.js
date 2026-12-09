@@ -75,6 +75,7 @@ export const uid = () =>
 
 export const CREDIT_SOURCES = {
   salary: "Salary",
+  cashback: "Cashback",
   opening_balance: "Opening balance",
   other: "Other income",
 };

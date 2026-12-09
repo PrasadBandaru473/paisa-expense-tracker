@@ -31,7 +31,7 @@ export default function SentOut({ go }) {
   const [lumpNote, setLumpNote] = useState("");
 
   const candidateCredits = entries
-    .filter((e) => e.status === "active" && e.type === "credit" && !isSplitReturn(e) && e.credit_source !== "salary")
+    .filter((e) => e.status === "active" && e.type === "credit" && !isSplitReturn(e) && e.credit_source !== "salary" && e.credit_source !== "cashback")
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 8);
 

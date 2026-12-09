@@ -189,6 +189,7 @@ function AddForm({ editing, prefill, clearEdit, go }) {
                 onChange={setSource}
                 options={[
                   { value: "salary", label: "Salary" },
+                  { value: "cashback", label: "Cashback" },
                   { value: "opening_balance", label: "Opening balance" },
                   { value: "other", label: "Other income" },
                   ...(splits.length > 0 || source === "split_return"
