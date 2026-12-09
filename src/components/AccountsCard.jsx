@@ -24,11 +24,12 @@ export const billLine = (st) => {
 export function PayBillPanel({ account, out, amount, onClose }) {
   const { payAccountBill } = useApp();
   const [payAmt, setPayAmt] = useState(String(amount));
+  const [payDate, setPayDate] = useState(todayStr());
   const doPay = async () => {
     const amt = parseFloat(payAmt);
     if (!(amt > 0)) return alertDlg("Enter the payment amount");
     if (amt > out && !await confirmDlg(`That's more than the ${fmt(out)} due. Record anyway?`)) return;
-    if (await payAccountBill(account.id, amt, todayStr())) onClose();
+    if (await payAccountBill(account.id, amt, payDate || todayStr())) onClose();
   };
   return (
     <div className="mt-3 rounded-xl bg-slate-50 p-3 dark:bg-slate-800/40">
@@ -45,6 +46,15 @@ export function PayBillPanel({ account, out, amount, onClose }) {
             autoFocus
           />
         </div>
+        <input
+          className="inp w-[8.5rem] flex-none !py-2 !text-xs"
+          type="date"
+          max={todayStr()}
+          value={payDate}
+          onChange={(e) => setPayDate(e.target.value)}
+        />
+      </div>
+      <div className="mt-2 flex gap-2">
         <button className="chip chip-primary !px-4 !py-2" onClick={doPay}>Record</button>
         <button className="chip !px-3 !py-2" onClick={onClose}>Cancel</button>
       </div>
