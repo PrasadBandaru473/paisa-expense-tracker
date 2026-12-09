@@ -156,13 +156,30 @@ export const accountAlerts = (entries, accounts, today, soonDays = 5) => {
     const outstanding = accountOutstanding(entries, a);
     const usage = a.credit_limit ? outstanding / a.credit_limit : 0;
     let due = null;
-    if (a.bill_day && outstanding > 0) {
+    let st = null;
+    let generated = null;
+    if (a.statement_day) {
+      // statement cards: only the billed, still-unpaid amount is due
+      st = cardStatement(entries, a, today);
+      if (st.dueDate && st.remaining > 0 && st.daysLeft <= soonDays)
+        due = { dueDate: st.dueDate, daysLeft: st.daysLeft, amount: st.remaining };
+      if (st.billed > 0 && daysBetween(st.statementDate, today) <= 1)
+        generated = { statementDate: st.statementDate, amount: st.billed };
+    } else if (a.bill_day && outstanding > 0) {
       const dueDate = nextDueDate(a.bill_day, today);
       const daysLeft = daysBetween(today, dueDate);
       if (daysLeft <= soonDays) due = { dueDate, daysLeft };
     }
     const nearLimit = !!a.credit_limit && usage >= 0.8;
-    if (due || nearLimit) out.push({ account: a, outstanding, due, nearLimit, usagePct: a.credit_limit ? Math.round(usage * 100) : null });
+    if (due || nearLimit || generated)
+      out.push({
+        account: a,
+        outstanding,
+        due,
+        nearLimit,
+        usagePct: a.credit_limit ? Math.round(usage * 100) : null,
+        ...(st && { billed: st.billed, remaining: st.remaining, generated }),
+      });
   }
   return out;
 };
@@ -906,3 +923,96 @@ export const tagsStats = (entries, tags) => {
     breakdown: list.map(({ tag, st }) => ({ tag, spent: st.spent, share: spent ? st.spent / spent : 0 })),
   };
 };
+
+// ---- card statements (accounts with statement_day) ----
+// statement_day = day the bill is generated; bill_day = payment due day.
+// Statement balance at a date = spends − payments dated on or before it (floored at 0).
+
+// day of month (clamped to month length) in the month `delta` months from yyyy-mm
+const dayOfMonth = (ym, delta, day) => {
+  const d = new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1 + delta, 1);
+  const dim = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  return toISO(new Date(d.getFullYear(), d.getMonth(), Math.min(day, dim)));
+};
+
+// statement on or before `date` for a statement day, and the due date after it
+const statementOn = (account, date, back = 0) => {
+  let s = dayOfMonth(date, 0, account.statement_day);
+  if (s > date) s = dayOfMonth(date, -1, account.statement_day);
+  if (back) s = dayOfMonth(s, -back, account.statement_day);
+  return { statementDate: s, dueDate: account.bill_day ? nextDueDate(account.bill_day, addDaysStr(s, 1)) : null };
+};
+
+export const statementDates = (account, today) => {
+  if (!account.statement_day) return null;
+  const { statementDate, dueDate } = statementOn(account, today);
+  const prevStatement = dayOfMonth(statementDate, -1, account.statement_day);
+  return {
+    statementDate,
+    prevStatement,
+    nextStatement: dayOfMonth(statementDate, 1, account.statement_day),
+    cycle: { from: addDaysStr(prevStatement, 1), to: statementDate },
+    dueDate,
+  };
+};
+
+const statementBalance = (entries, account, date) => {
+  let out = 0;
+  for (const e of activeEntries(entries)) {
+    if (e.account_id !== account.id || e.date > date) continue;
+    if (isAccountSpend(e)) out += Number(e.amount);
+    else if (isAccountPayment(e)) out -= Number(e.amount);
+  }
+  return Math.max(0, out);
+};
+
+const accountSum = (entries, account, pick, from, to) =>
+  activeEntries(entries)
+    .filter((e) => e.account_id === account.id && pick(e) && e.date > from && (!to || e.date <= to))
+    .reduce((s, e) => s + Number(e.amount), 0);
+
+export const cardStatement = (entries, account, today) => {
+  const d = statementDates(account, today);
+  if (!d) return null;
+  const billed = statementBalance(entries, account, d.statementDate);
+  const paidSince = accountSum(entries, account, isAccountPayment, d.statementDate);
+  const remaining = Math.max(0, billed - paidSince);
+  const unbilled = accountSum(entries, account, isAccountSpend, d.statementDate);
+  let status = "unpaid";
+  if (billed === 0) status = "none";
+  else if (remaining === 0) status = "paid";
+  else if (d.dueDate && today > d.dueDate) status = "overdue";
+  else if (paidSince > 0) status = "partial";
+  return {
+    statementDate: d.statementDate,
+    dueDate: d.dueDate,
+    daysLeft: d.dueDate ? daysBetween(today, d.dueDate) : null,
+    billed,
+    paidSince,
+    remaining,
+    unbilled,
+    status,
+    cycle: d.cycle,
+    nextStatement: d.nextStatement,
+  };
+};
+
+// last n statements, newest first
+export const cardStatementHistory = (entries, account, today, n = 6) => {
+  if (!account.statement_day) return [];
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const { statementDate, dueDate } = statementOn(account, today, i);
+    const billed = statementBalance(entries, account, statementDate);
+    const until = dueDate || dayOfMonth(statementDate, 1, account.statement_day);
+    const paid = accountSum(entries, account, isAccountPayment, statementDate, until);
+    out.push({ statementDate, dueDate, billed, paid, onTime: billed === 0 || paid >= billed });
+  }
+  return out;
+};
+
+// an account's spends and payments dated in [from, to], newest first
+export const cycleEntries = (entries, account, from, to) =>
+  activeEntries(entries)
+    .filter((e) => e.account_id === account.id && (isAccountSpend(e) || isAccountPayment(e)) && e.date >= from && e.date <= to)
+    .sort((a, b) => b.date.localeCompare(a.date));
