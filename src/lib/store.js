@@ -150,38 +150,58 @@ export const isNetworkError = (err) => {
   return msg.includes("failed to fetch") || msg.includes("networkerror") || msg.includes("network request failed") || msg.includes("load failed");
 };
 
-export const setDirty = (v) => {
-  if (v) localStorage.setItem("pt_dirty", "1");
-  else localStorage.removeItem("pt_dirty");
+// pt_dirty holds the ids changed offline per table (from changedRows);
+// "1" from older builds means "push everything"
+export const dirtyRows = () => {
+  try {
+    const v = JSON.parse(localStorage.getItem("pt_dirty") || "null");
+    return v && typeof v === "object" ? v : null;
+  } catch {
+    return null;
+  }
 };
-export const isDirty = () => localStorage.getItem("pt_dirty") === "1";
+export const setDirty = (changed) => {
+  if (!changed) return localStorage.removeItem("pt_dirty");
+  if (isDirty() && !dirtyRows()) return; // old "1": everything gets pushed anyway
+  const cur = dirtyRows() || {};
+  for (const [t, v] of Object.entries(changed))
+    cur[t] = v === true ? true : [...new Set([...(cur[t] || []), ...v])];
+  localStorage.setItem("pt_dirty", JSON.stringify(cur));
+};
+export const isDirty = () => !!localStorage.getItem("pt_dirty");
 
-// push the whole local snapshot to the cloud (idempotent upserts by primary key).
-// used to reconcile after offline edits.
-export const reconcileToCloud = async (state) => {
+const chunks = (arr, n = 200) => {
+  const out = [];
+  for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n));
+  return out;
+};
+
+// push the rows changed offline (all rows when rows is null) to the cloud,
+// as idempotent upserts by primary key. used to reconcile after offline edits.
+export const reconcileToCloud = async (state, rows = null) => {
   const client = getClient();
   if (!client) throw new Error("no cloud client");
-  const chunks = (arr, n = 200) => {
-    const out = [];
-    for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n));
-    return out;
+  const pick = (t) => {
+    const ids = rows && new Set(rows[t] || []);
+    return (state[t] || []).filter((r) => !ids || ids.has(r.id));
   };
-  for (const part of chunks((state.entries || []).map(stripEntry))) {
+  for (const part of chunks(pick("entries").map(stripEntry))) {
     const { error } = await client.from("entries").upsert(part);
     if (error) throw error;
   }
-  for (const d of (state.debts || []).map(stripDebt)) {
+  for (const d of pick("debts").map(stripDebt)) {
     const { error } = await client.from("debts").upsert(d);
     if (error) throw error;
   }
-  for (const a of (state.accounts || []).map(stripAccount)) {
+  for (const a of pick("accounts").map(stripAccount)) {
     const { error } = await client.from("accounts").upsert(a);
     if (error) throw error;
   }
-  for (const x of (state.emis || []).map(stripEmi)) {
+  for (const x of pick("emis").map(stripEmi)) {
     const { error } = await client.from("emis").upsert(x);
     if (error) throw error;
   }
+  if (rows && !rows.settings) return;
   const { error } = await client.from("app_settings").upsert({ data: state.settings });
   if (error) throw error;
 };
@@ -252,27 +272,41 @@ export const LocalStore = {
 };
 
 // ---------- Cloud store (Supabase) ----------
+// Supabase returns at most 1000 rows per request, so read entries page by page
+const PAGE = 1000;
+const loadEntries = async (client) => {
+  const all = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await client
+      .from("entries")
+      .select("*")
+      .order("date", { ascending: false })
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(from, from + PAGE - 1);
+    if (error) throw error;
+    all.push(...(data || []));
+    if (!data || data.length < PAGE) return all;
+  }
+};
+
 export const CloudStore = {
   kind: "cloud",
   async loadAll() {
     const client = getClient();
     const [en, de, ac, em, se] = await Promise.all([
-      client
-        .from("entries")
-        .select("*")
-        .order("date", { ascending: false })
-        .order("created_at", { ascending: false }),
+      loadEntries(client),
       client.from("debts").select("*"),
       client.from("accounts").select("*"),
       client.from("emis").select("*"),
       client.from("app_settings").select("data").maybeSingle(),
     ]);
-    if (en.error) throw en.error;
     if (de.error) throw de.error;
     if (ac.error) throw ac.error;
     if (em.error) throw em.error;
+    if (se.error) throw se.error;
     return {
-      entries: en.data || [],
+      entries: en,
       debts: de.data || [],
       accounts: ac.data || [],
       emis: em.data || [],
@@ -340,21 +374,17 @@ export const CloudStore = {
   },
   async bulkUpload(data) {
     const client = getClient();
-    for (const a of data.accounts || []) {
-      const { error } = await client.from("accounts").insert(stripAccount(a));
-      if (error) throw error;
-    }
-    for (const x of data.emis || []) {
-      const { error } = await client.from("emis").insert(stripEmi(x));
-      if (error) throw error;
-    }
-    for (const d of data.debts || []) {
-      const { error } = await client.from("debts").insert(stripDebt(d));
-      if (error) throw error;
-    }
-    for (const e of data.entries || []) {
-      const { error } = await client.from("entries").insert(stripEntry(e));
-      if (error) throw error;
+    const tables = [
+      ["accounts", stripAccount],
+      ["emis", stripEmi],
+      ["debts", stripDebt],
+      ["entries", stripEntry],
+    ];
+    for (const [t, strip] of tables) {
+      for (const part of chunks((data[t] || []).map(strip))) {
+        const { error } = await client.from(t).insert(part);
+        if (error) throw error;
+      }
     }
   },
 };

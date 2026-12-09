@@ -39,6 +39,7 @@ create table if not exists accounts (
   closed_at timestamptz
 );
 alter table accounts enable row level security;
+drop policy if exists "own accounts" on accounts;
 create policy "own accounts" on accounts for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 alter table entries add column if not exists account_id uuid;
 alter table accounts add column if not exists statement_day int;
@@ -55,6 +56,7 @@ create table if not exists emis (
   closed_at timestamptz
 );
 alter table emis enable row level security;
+drop policy if exists "own emis" on emis;
 create policy "own emis" on emis for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 alter table entries add column if not exists emi_id uuid;
 alter table entries add column if not exists owed_by text;
@@ -66,6 +68,9 @@ create table if not exists app_settings (
 alter table entries enable row level security;
 alter table debts enable row level security;
 alter table app_settings enable row level security;
+drop policy if exists "own entries" on entries;
 create policy "own entries" on entries for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "own debts" on debts;
 create policy "own debts" on debts for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "own settings" on app_settings;
 create policy "own settings" on app_settings for all using (auth.uid() = user_id) with check (auth.uid() = user_id);

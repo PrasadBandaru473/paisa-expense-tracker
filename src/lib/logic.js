@@ -1019,3 +1019,39 @@ export const cycleEntries = (entries, account, from, to) =>
   activeEntries(entries)
     .filter((e) => e.account_id === account.id && (isAccountSpend(e) || isAccountPayment(e)) && e.date >= from && e.date <= to)
     .sort((a, b) => b.date.localeCompare(a.date));
+
+// ---------- sync: which rows one change touched ----------
+const SYNC_TABLES = ["entries", "debts", "accounts", "emis"];
+
+// ids added, replaced or removed per table (rows are replaced, never edited in place);
+// settings: true when the settings object was replaced
+export const changedRows = (prev, next) => {
+  const out = {};
+  for (const t of SYNC_TABLES) {
+    const before = new Map((prev[t] || []).map((r) => [r.id, r]));
+    const nextIds = new Set((next[t] || []).map((r) => r.id));
+    const ids = (next[t] || []).filter((r) => before.get(r.id) !== r).map((r) => r.id);
+    for (const id of before.keys()) if (!nextIds.has(id)) ids.push(id);
+    if (ids.length) out[t] = ids;
+  }
+  if (prev.settings !== next.settings) out.settings = true;
+  return out;
+};
+
+// put back the rows one change touched, keeping every other row of cur as it is
+export const revertRows = (cur, prev, changed) => {
+  const out = { ...cur };
+  for (const t of SYNC_TABLES) {
+    const ids = new Set(changed[t] || []);
+    if (!ids.size) continue;
+    const before = new Map((prev[t] || []).map((r) => [r.id, r]));
+    const rows = (cur[t] || [])
+      .filter((r) => !ids.has(r.id) || before.has(r.id))
+      .map((r) => (ids.has(r.id) ? before.get(r.id) : r));
+    const present = new Set(rows.map((r) => r.id));
+    for (const id of ids) if (before.has(id) && !present.has(id)) rows.push(before.get(id));
+    out[t] = rows;
+  }
+  if (changed.settings) out.settings = prev.settings;
+  return out;
+};
