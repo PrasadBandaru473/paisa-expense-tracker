@@ -79,11 +79,13 @@ function AddForm({ editing, prefill, clearEdit, go }) {
   const app = useApp();
   const { entries, debts, settings, addEntry, editEntry } = app;
 
+  const defaultBucket = (settings.buckets.find((b) => b.name.toLowerCase() === "expenses") || settings.buckets[0])?.name;
+
   const [type, setType] = useState(editing?.type || "expense");
   const [amount, setAmount] = useState(editing ? String(editing.amount) : "");
   const [source, setSource] = useState(editing?.credit_source || "salary");
   const [bucket, setBucket] = useState(
-    editing?.bucket || prefill?.bucket || settings.buckets[0]?.name || ""
+    editing?.bucket || prefill?.bucket || defaultBucket || ""
   );
   const [debtId, setDebtId] = useState(editing?.debt_id || prefill?.debt_id || "");
   const [subTag, setSubTag] = useState(editing?.sub_tag || "");
@@ -102,7 +104,7 @@ function AddForm({ editing, prefill, clearEdit, go }) {
     setType(editing?.type || "expense");
     setAmount(editing ? String(editing.amount) : "");
     setSource(editing?.credit_source || "salary");
-    setBucket(editing?.bucket || prefill?.bucket || settings.buckets[0]?.name || "");
+    setBucket(editing?.bucket || prefill?.bucket || defaultBucket || "");
     setDebtId(editing?.debt_id || prefill?.debt_id || "");
     setSubTag(editing?.sub_tag || "");
     setDate(editing?.date || todayStr());
