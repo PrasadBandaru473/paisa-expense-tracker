@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, useCallback } f
 import { LocalStore, CloudStore, getClient, getCloudConfig, setCloudConfig, clearCloudConfig, resetClient, loadBakedConfig, isBaked, readCloudCache, writeCloudCache, clearCloudCache, subscribeRealtime, isNetworkError, setDirty, isDirty, reconcileToCloud } from "../lib/store.js";
 import { defaultSettings, isSentBucket } from "../lib/logic.js";
 import { uid } from "../lib/format.js";
+import { autoSettle } from "../lib/autosettle.js";
 import { confirmDlg, alertDlg } from "../lib/dialog.js";
 
 const Ctx = createContext(null);
@@ -193,8 +194,16 @@ export function AppProvider({ children }) {
 
   const addEntry = async (entry) => {
     const e = withLentTracking({ id: uid(), status: "active", created_at: new Date().toISOString(), ...entry });
-    const next = { ...data, entries: [...data.entries, e] };
-    return mutate(next, () => storeRef.current.addEntry(next, e), "Saved ✓");
+    const { entries, settled } = autoSettle([...data.entries, e]);
+    const next = { ...data, entries };
+    return mutate(
+      next,
+      async () => {
+        await storeRef.current.addEntry(next, e);
+        for (const p of settled) await storeRef.current.updateEntry(next, p);
+      },
+      settled.length ? "Saved · settled ✓" : "Saved ✓"
+    );
   };
 
   // status changes cascade: a split parent carries its linked returns along
@@ -241,8 +250,16 @@ export function AppProvider({ children }) {
         note: x.note || null,
       }));
     if (!es.length) return false;
-    const next = { ...data, entries: [...data.entries, ...es] };
-    return mutate(next, () => storeRef.current.addEntries(next, es), `Return${es.length === 1 ? "" : "s"} recorded ✓`);
+    const { entries, settled } = autoSettle([...data.entries, ...es]);
+    const next = { ...data, entries };
+    return mutate(
+      next,
+      async () => {
+        await storeRef.current.addEntries(next, es);
+        for (const p of settled) await storeRef.current.updateEntry(next, p);
+      },
+      `Return${es.length === 1 ? "" : "s"} recorded${settled.length ? " · settled" : ""} ✓`
+    );
   };
 
   // convert an existing credit into a split return (or back to normal income)
@@ -250,8 +267,16 @@ export function AppProvider({ children }) {
     const e = data.entries.find((x) => x.id === id);
     if (!e) return false;
     const upd = { ...e, credit_source: "split_return", parent_id: parentId };
-    const next = { ...data, entries: data.entries.map((x) => (x.id === id ? upd : x)) };
-    return mutate(next, () => storeRef.current.updateEntry(next, upd), "Linked as split return ✓");
+    const { entries, settled } = autoSettle(data.entries.map((x) => (x.id === id ? upd : x)));
+    const next = { ...data, entries };
+    return mutate(
+      next,
+      async () => {
+        await storeRef.current.updateEntry(next, upd);
+        for (const p of settled) await storeRef.current.updateEntry(next, p);
+      },
+      settled.length ? "Linked as split return · settled ✓" : "Linked as split return ✓"
+    );
   };
 
   const unlinkReturn = async (id) => {
