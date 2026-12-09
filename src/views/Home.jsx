@@ -2,7 +2,7 @@ import { useApp } from "../context/AppContext.jsx";
 import QuickAdd from "../components/QuickAdd.jsx";
 import EntryRow, { Empty } from "../components/EntryRow.jsx";
 import { fmt, todayStr } from "../lib/format.js";
-import { bucketSpend, sentOutItems, sentOutOpenTotal, accountAlerts, detectRecurring, emiAlerts, emiMonths, emiPaidCount, emiFinished, emiPaidInMonth, totalAccountDues, statementDates } from "../lib/logic.js";
+import { bucketSpend, sentOutItems, sentOutOpenTotal, accountAlerts, detectRecurring, emiAlerts, emiMonths, emiPaidCount, emiFinished, emiPaidInMonth, statementDates, cardStatement, accountOutstanding } from "../lib/logic.js";
 import { exportBackup, backupOverdue } from "../lib/backup.js";
 import { uid } from "../lib/format.js";
 import { IconTile, bucketIcon, bucketColor } from "../components/Icons.jsx";
@@ -261,7 +261,7 @@ export default function Home({ month, setMonth, openEdit, go, addAccountSpend, o
 
       {(() => {
         const activeEmis = (emis || []).filter((x) => !x.closed_at && !emiFinished(entries, x));
-        const dueNow = totalAccountDues(entries, accounts) +
+        const dueNow = (accounts || []).filter((a) => !a.closed_at).reduce((s, a) => s + (cardStatement(entries, a, todayStr())?.remaining ?? Math.max(0, accountOutstanding(entries, a))), 0) +
           activeEmis.filter((x) => !emiPaidInMonth(entries, x, todayStr().slice(0, 7))).reduce((s, x) => s + Number(x.monthly), 0);
         if (!activeEmis.length && !(accounts || []).length) return null;
         return (
