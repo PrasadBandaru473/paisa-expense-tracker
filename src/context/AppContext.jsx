@@ -38,7 +38,7 @@ export function AppProvider({ children }) {
       // paint immediately from whatever we have on this device
       const local = await LocalStore.loadAll();
       const cache = readCloudCache();
-      setData(cache && cache.entries?.length ? cache : local);
+      setData(cache ? cache : local);
       setReady(true);
       // config + auth resolve after first paint
       await loadBakedConfig();

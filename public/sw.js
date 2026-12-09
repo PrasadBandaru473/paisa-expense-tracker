@@ -3,7 +3,8 @@
 // - index.html + config.json: network-first with cache fallback
 // - everything else (Supabase API etc.): untouched — the app's own offline
 //   queue handles data writes.
-const CACHE = "paisa-v2"; // bumped for the Obsidian Titanium redesign
+const CACHE = "paisa-v3"; // bumped: network-first now times out to cache
+const NETWORK_TIMEOUT = 2500;
 
 self.addEventListener("install", () => {
   self.skipWaiting();
@@ -40,14 +41,23 @@ self.addEventListener("fetch", (e) => {
     return;
   }
 
-  // shell + config: network-first, fall back to cache when offline
+  // shell + config: network-first; fall back to cache when offline or when the
+  // network hasn't answered within NETWORK_TIMEOUT (the fetch still refreshes the cache)
+  const network = fetch(req).then((res) => {
+    const copy = res.clone();
+    caches.open(CACHE).then((c) => c.put(req, copy));
+    return res;
+  });
+  const cached = () => caches.match(req).then((hit) => hit || caches.match("./index.html"));
   e.respondWith(
-    fetch(req)
-      .then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(req, copy));
-        return res;
-      })
-      .catch(() => caches.match(req).then((hit) => hit || caches.match("./index.html")))
+    caches.match(req).then((hit) =>
+      hit
+        ? Promise.race([
+            network,
+            new Promise((resolve) => setTimeout(() => resolve(hit), NETWORK_TIMEOUT)),
+          ]).catch(() => hit)
+        : network.catch(cached)
+    )
   );
+  e.waitUntil(network.catch(() => {}));
 });
