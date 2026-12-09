@@ -1,0 +1,239 @@
+@import "tailwindcss";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/jetbrains-mono";
+
+/* Obsidian Titanium — dark-only "glass-on-ink" system.
+   The html element always carries .dark; the dark: variants ARE the theme. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Geist Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, monospace;
+
+  /* core ink + titanium tokens */
+  --color-ink: #131313;            /* neutral dark surface */
+  --color-ink-low: #0e0e0e;        /* lowest container   */
+  --color-card: #1c1b1b;           /* elevated container */
+  --color-card-hi: #2a2a2a;        /* high container     */
+  --color-card-top: #353534;       /* highest container  */
+  --color-line: #3a3939;           /* bright surface border */
+  --color-titanium: #e2e8f0;       /* titanium white     */
+  --color-fg: #e5e2e1;             /* on-surface         */
+  --color-fg-soft: #c5c6cb;        /* on-surface-variant */
+  --color-mute: #8e9195;           /* outline            */
+  --color-mute-lo: #44474a;        /* outline-variant    */
+  --color-danger: #ffb4ab;         /* error              */
+}
+
+/* ink everywhere the viewport can reach: html paints the overscroll /
+   collapsed-URL-bar area, body stretches to the dynamic viewport, and
+   rubber-band scrolling never reveals a black strip under the nav. */
+html {
+  height: 100%;
+  color-scheme: dark;
+  background-color: var(--color-ink);
+}
+body {
+  min-height: 100%;
+  min-height: 100dvh;
+  background-color: var(--color-ink);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+  overscroll-behavior-y: none;
+  @apply antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* amounts and stats line up */
+.tnum, .card, input { font-variant-numeric: tabular-nums; }
+
+/* ---------- obsidian remap of the legacy slate/sky scales ----------
+   Existing components use dark:*-slate/sky utilities; re-point those vars
+   at Obsidian neutrals so every screen lands on the same palette. */
+.dark {
+  --color-slate-950: #0e0e0e;
+  --color-slate-900: #1c1b1b;
+  --color-slate-800: #2a2a2a;
+  --color-slate-700: #3a3939;
+  --color-slate-600: #6f7276;
+  --color-slate-500: #8e9195;
+  --color-slate-400: #9b9b99;
+  --color-slate-300: #c5c6cb;
+  --color-slate-200: #d6d5d3;
+  --color-slate-100: #e5e2e1;
+  /* accent: sky becomes titanium */
+  --color-sky-300: #eef2f7;
+  --color-sky-400: #e2e8f0;
+  --color-sky-500: #c1c7cf;
+  --color-sky-600: #aab0b8;
+  --color-sky-950: #26292d;
+  /* muted status colors */
+  --color-emerald-300: #b4d9c6;
+  --color-emerald-400: #9ec9b4;
+  --color-emerald-500: #8fbfa8;
+  --color-emerald-600: #8fbfa8;
+  --color-emerald-900: #24312a;
+  --color-emerald-950: #1b241f;
+  --color-amber-300: #e5cba3;
+  --color-amber-400: #d9b98a;
+  --color-amber-500: #cfa970;
+  --color-amber-600: #cfa970;
+  --color-amber-900: #332b1e;
+  --color-amber-950: #262117;
+  --color-red-300: #ffc4bc;
+  --color-red-400: #ffb4ab;
+  --color-red-500: #f2a59d;
+  --color-red-600: #f2a59d;
+  --color-red-900: #3a2523;
+  --color-red-950: #2b1d1b;
+  /* indigo/violet accents fold into muted steel + mauve */
+  --color-indigo-300: #bcc7de;
+  --color-indigo-400: #a9b8d4;
+  --color-indigo-500: #93aecd;
+  --color-indigo-900: #262b36;
+  --color-indigo-950: #1e222b;
+  --color-violet-300: #c5bcda;
+  --color-violet-400: #b1a3cd;
+  --color-violet-500: #b1a3cd;
+  --color-violet-600: #a294c1;
+  --color-violet-900: #2b2733;
+  --color-violet-950: #221f29;
+  --color-pink-500: #cf9cb8;
+  /* chart tooltip */
+  --tt-bg: #201f1f;
+  --tt-fg: #e5e2e1;
+}
+
+/* ---------- primitives ---------- */
+.card {
+  @apply mb-4 rounded-2xl p-5;
+  background-color: var(--color-card);
+  border: 1px solid rgba(226, 232, 240, 0.08);
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+.card-title {
+  font-family: var(--font-mono);
+  @apply mb-4 block text-[12px] font-medium uppercase text-[#8e9195];
+  letter-spacing: 0.05em;
+}
+.lbl {
+  font-family: var(--font-mono);
+  @apply mb-1.5 mt-3.5 block text-[11px] font-medium uppercase text-[#8e9195];
+  letter-spacing: 0.05em;
+}
+.mini-lbl {
+  font-family: var(--font-mono);
+  @apply mb-1 block text-[10px] font-medium uppercase text-[#8e9195];
+  letter-spacing: 0.05em;
+}
+.inp {
+  @apply w-full rounded-xl px-3 py-2.5 text-[15px] outline-none transition-colors;
+  background-color: #201f1f;
+  border: 1px solid var(--color-line);
+  color: var(--color-fg);
+}
+.inp:focus { border-color: rgba(226, 232, 240, 0.45); }
+.inp::placeholder { color: #6f7276; font-weight: 400; }
+
+.btn {
+  @apply w-full cursor-pointer rounded-full py-3.5 text-[15px] font-bold transition-all duration-200 active:scale-[.98];
+  background-color: var(--color-titanium);
+  color: #131313;
+}
+.btn:hover { background-color: #ffffff; }
+.btn-secondary {
+  @apply w-full cursor-pointer rounded-full py-3 text-sm font-bold;
+  background-color: transparent;
+  border: 1px solid var(--color-line);
+  color: var(--color-fg-soft);
+}
+.btn-secondary:hover { background-color: #201f1f; }
+.btn-small { @apply mt-2 w-auto cursor-pointer rounded-full px-4 py-2 text-[13px] font-bold; }
+
+/* capsule chips: quiet borders on ink */
+.chip {
+  @apply inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-all active:scale-95;
+  background-color: var(--color-card-hi);
+  color: var(--color-fg-soft);
+}
+.chip:hover { background-color: var(--color-card-top); }
+.chip-primary { background-color: var(--color-titanium); color: #131313; }
+.chip-primary:hover { background-color: #ffffff; }
+.chip-danger { background-color: rgba(255, 180, 171, 0.12); color: var(--color-danger); }
+.chip-danger:hover { background-color: rgba(255, 180, 171, 0.2); }
+/* mono all-caps filter chips (History / Insights) */
+.chip-filter {
+  font-family: var(--font-mono);
+  @apply inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-[11px] font-medium uppercase transition-all active:scale-95;
+  letter-spacing: 0.05em;
+  background-color: transparent;
+  border: 1px solid var(--color-line);
+  color: var(--color-fg-soft);
+}
+.chip-filter:hover { border-color: rgba(226, 232, 240, 0.35); }
+.chip-filter-on {
+  background-color: var(--color-card-top);
+  border-color: rgba(226, 232, 240, 0.35);
+  color: var(--color-fg);
+}
+
+.icon-btn {
+  @apply flex h-9 w-9 flex-none cursor-pointer items-center justify-center rounded-xl text-sm transition-colors;
+  background-color: var(--color-card-hi);
+  color: var(--color-fg-soft);
+}
+.icon-btn:hover { background-color: var(--color-card-top); }
+
+/* floating capsule navigation — glass over ink */
+.capsule-nav {
+  background-color: rgba(28, 27, 27, 0.88); /* opaque enough that text scrolling behind never reads through */
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(226, 232, 240, 0.1);
+}
+
+/* brand wordmark */
+.brand {
+  @apply text-[22px] font-bold uppercase;
+  letter-spacing: 0.28em;
+  color: var(--color-fg);
+}
+
+/* ---------- motion ---------- */
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes popIn { from { opacity: 0; transform: translate(-50%, 10px) scale(0.95); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
+@keyframes heroIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+
+/* fill-mode "backwards" only — leaves no lingering stacking context,
+   otherwise dropdown menus render underneath later rows/cards. */
+.animate-view .card { animation: rise 0.35s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.animate-view .card:nth-of-type(2) { animation-delay: 0.05s; }
+.animate-view .card:nth-of-type(3) { animation-delay: 0.1s; }
+.animate-view .card:nth-of-type(4) { animation-delay: 0.15s; }
+.animate-view .card:nth-of-type(5) { animation-delay: 0.2s; }
+.hero-anim { animation: heroIn 0.4s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.toast-anim { animation: popIn 0.25s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.row-anim { animation: fadeIn 0.3s ease backwards; }
+.bar-anim { transition: width 0.7s cubic-bezier(0.22, 1, 0.36, 1); }
+@media (prefers-reduced-motion: reduce) {
+  .animate-view .card, .hero-anim, .toast-anim, .row-anim { animation: none; }
+  .bar-anim { transition: none; }
+}
+
+/* no focus box / selection highlight around charts */
+.recharts-wrapper, .recharts-wrapper *, .recharts-surface, .recharts-sector {
+  outline: none !important;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.recharts-wrapper ::selection { background: transparent; }
+
+/* no spinner arrows on number inputs */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+
+/* horizontal chip rows without visible scrollbars */
+.no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }

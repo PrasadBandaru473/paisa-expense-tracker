@@ -1,0 +1,8 @@
+# Netlify config for Paisa (Vite + React)
+[build]
+  # Writes public/config.json from the SUPABASE_URL / SUPABASE_KEY env vars set in Netlify
+  command = '''printf '{"url":"%s","key":"%s"}' "$SUPABASE_URL" "$SUPABASE_KEY" > public/config.json && npm run build'''
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
