@@ -99,7 +99,7 @@ export default function App() {
   const [view, setView] = useState("home");
   const [month, setMonth] = useState(thisMonth());
   const [editing, setEditing] = useState(null); // entry being edited
-  const [prefill, setPrefill] = useState(null); // {bucket, debt_id}
+  const [prefill, setPrefill] = useState(null); // {bucket, debt_id, account_id, amount, note, type}
   const [addMode, setAddMode] = useState("form"); // "form" | "multi" | "paste"
   const [focusId, setFocusId] = useState(null); // history row to highlight + expand
   const [reportTarget, setReportTarget] = useState(null); // {mode, date, nonce}
@@ -129,6 +129,32 @@ export default function App() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [app.entries]);
+
+  // #add?amount=450&note=swiggy&type=credit&account=hdfc opens the Add form prefilled; nothing is saved
+  useEffect(() => {
+    if (!app.ready || app.needAuth) return;
+    const openFromHash = () => {
+      const [path, query] = window.location.hash.slice(1).split("?");
+      if (path !== "add") return;
+      const p = new URLSearchParams(query || "");
+      const name = (p.get("account") || "").toLowerCase();
+      const acct = name && (app.accounts || []).find((a) => !a.closed_at && a.name.toLowerCase().includes(name));
+      history.replaceState(null, "", window.location.pathname + window.location.search);
+      setEditing(null);
+      setPrefill({
+        amount: p.get("amount") || "",
+        note: p.get("note") || "",
+        type: p.get("type") === "credit" ? "credit" : "expense",
+        account_id: acct ? acct.id : "",
+      });
+      setAddMode("form");
+      setView("add");
+      window.scrollTo(0, 0);
+    };
+    openFromHash();
+    window.addEventListener("hashchange", openFromHash);
+    return () => window.removeEventListener("hashchange", openFromHash);
+  }, [app.ready, app.needAuth, app.accounts]);
 
   if (!app.ready) return null;
   if (app.needAuth)

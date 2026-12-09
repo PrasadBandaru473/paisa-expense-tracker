@@ -81,8 +81,8 @@ function AddForm({ editing, prefill, clearEdit, go }) {
 
   const defaultBucket = (settings.buckets.find((b) => b.name.toLowerCase() === "expenses") || settings.buckets[0])?.name;
 
-  const [type, setType] = useState(editing?.type || "expense");
-  const [amount, setAmount] = useState(editing ? String(editing.amount) : "");
+  const [type, setType] = useState(editing?.type || prefill?.type || "expense");
+  const [amount, setAmount] = useState(editing ? String(editing.amount) : prefill?.amount || "");
   const [source, setSource] = useState(editing?.credit_source || "salary");
   const [bucket, setBucket] = useState(
     editing?.bucket || prefill?.bucket || defaultBucket || ""
@@ -90,7 +90,7 @@ function AddForm({ editing, prefill, clearEdit, go }) {
   const [debtId, setDebtId] = useState(editing?.debt_id || prefill?.debt_id || "");
   const [subTag, setSubTag] = useState(editing?.sub_tag || "");
   const [date, setDate] = useState(editing?.date || todayStr());
-  const [note, setNote] = useState(editing?.note || "");
+  const [note, setNote] = useState(editing?.note || prefill?.note || "");
   const [splitOn, setSplitOn] = useState(false);
   const [splitParentId, setSplitParentId] = useState(editing?.parent_id || "");
   const [paidWith, setPaidWith] = useState(editing?.account_id || prefill?.account_id || "");
@@ -101,14 +101,14 @@ function AddForm({ editing, prefill, clearEdit, go }) {
     setSplitOn(false);
     setSplitParentId(editing?.parent_id || "");
     setPaidWith(editing?.account_id || prefill?.account_id || "");
-    setType(editing?.type || "expense");
-    setAmount(editing ? String(editing.amount) : "");
+    setType(editing?.type || prefill?.type || "expense");
+    setAmount(editing ? String(editing.amount) : prefill?.amount || "");
     setSource(editing?.credit_source || "salary");
     setBucket(editing?.bucket || prefill?.bucket || defaultBucket || "");
     setDebtId(editing?.debt_id || prefill?.debt_id || "");
     setSubTag(editing?.sub_tag || "");
     setDate(editing?.date || todayStr());
-    setNote(editing?.note || "");
+    setNote(editing?.note || prefill?.note || "");
     setOwedBy(editing?.owed_by || "");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing?.id, prefill]);
