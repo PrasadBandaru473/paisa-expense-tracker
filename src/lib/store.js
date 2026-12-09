@@ -373,21 +373,17 @@ export const CloudStore = {
   },
   async bulkUpload(data) {
     const client = getClient();
-    for (const a of data.accounts || []) {
-      const { error } = await client.from("accounts").insert(stripAccount(a));
-      if (error) throw error;
-    }
-    for (const x of data.emis || []) {
-      const { error } = await client.from("emis").insert(stripEmi(x));
-      if (error) throw error;
-    }
-    for (const d of data.debts || []) {
-      const { error } = await client.from("debts").insert(stripDebt(d));
-      if (error) throw error;
-    }
-    for (const e of data.entries || []) {
-      const { error } = await client.from("entries").insert(stripEntry(e));
-      if (error) throw error;
+    const tables = [
+      ["accounts", stripAccount],
+      ["emis", stripEmi],
+      ["debts", stripDebt],
+      ["entries", stripEntry],
+    ];
+    for (const [t, strip] of tables) {
+      for (const part of chunks((data[t] || []).map(strip))) {
+        const { error } = await client.from(t).insert(part);
+        if (error) throw error;
+      }
     }
   },
 };
