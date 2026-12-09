@@ -773,3 +773,22 @@ export const limitCrossings = (entries, settings, draft) => {
     .filter((c) => c.after > c.limit)
     .map((c) => ({ ...c, exceedBy: c.after - c.limit, alreadyOver: c.over }));
 };
+
+// ---------- sync: which rows one change touched ----------
+const SYNC_TABLES = ["entries", "debts", "accounts", "emis"];
+
+// ids added, replaced or removed per table (rows are replaced, never edited in place);
+// settings: true when the settings object was replaced
+export const changedRows = (prev, next) => {
+  const out = {};
+  for (const t of SYNC_TABLES) {
+    const before = new Map((prev[t] || []).map((r) => [r.id, r]));
+    const nextIds = new Set((next[t] || []).map((r) => r.id));
+    const ids = (next[t] || []).filter((r) => before.get(r.id) !== r).map((r) => r.id);
+    for (const id of before.keys()) if (!nextIds.has(id)) ids.push(id);
+    if (ids.length) out[t] = ids;
+  }
+  if (prev.settings !== next.settings) out.settings = true;
+  return out;
+};
+

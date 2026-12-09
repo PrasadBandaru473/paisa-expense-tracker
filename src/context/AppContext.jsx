@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, useCallback } from "react";
-import { LocalStore, CloudStore, getClient, getCloudConfig, setCloudConfig, clearCloudConfig, resetClient, loadBakedConfig, isBaked, readCloudCache, writeCloudCache, clearCloudCache, subscribeRealtime, isNetworkError, setDirty, isDirty, reconcileToCloud } from "../lib/store.js";
-import { defaultSettings, isSentBucket } from "../lib/logic.js";
+import { LocalStore, CloudStore, getClient, getCloudConfig, setCloudConfig, clearCloudConfig, resetClient, loadBakedConfig, isBaked, readCloudCache, writeCloudCache, clearCloudCache, subscribeRealtime, isNetworkError, setDirty, isDirty, dirtyRows, reconcileToCloud } from "../lib/store.js";
+import { defaultSettings, isSentBucket, changedRows } from "../lib/logic.js";
 import { uid } from "../lib/format.js";
 import { confirmDlg, alertDlg } from "../lib/dialog.js";
 
@@ -78,7 +78,7 @@ export function AppProvider({ children }) {
       if (isDirty()) {
         // offline edits from last session win — push them, then re-read
         try {
-          await reconcileToCloud(readCloudCache() || next);
+          await reconcileToCloud(readCloudCache() || next, dirtyRows());
           setDirty(false);
           setPendingSync(false);
           next = await CloudStore.loadAll();
@@ -118,7 +118,7 @@ export function AppProvider({ children }) {
         if (storeRef.current.kind === "cloud" && offlineOk && isNetworkError(err)) {
           // keep the change on-device; reconcile when back online
           writeCloudCache(nextData);
-          setDirty(true);
+          setDirty(changedRows(prev, nextData));
           setPendingSync(true);
           notify("Saved on this device. Will sync when online");
         } else {
@@ -137,7 +137,7 @@ export function AppProvider({ children }) {
     if (!isDirty() || storeRef.current.kind !== "cloud") return;
     try {
       const snapshot = readCloudCache() || dataRef.current;
-      await reconcileToCloud(snapshot);
+      await reconcileToCloud(snapshot, dirtyRows());
       setDirty(false);
       setPendingSync(false);
       const fresh = await CloudStore.loadAll();
