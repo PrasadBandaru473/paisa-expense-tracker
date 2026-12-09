@@ -6,8 +6,8 @@ import { Pencil, Undo2, RotateCw, Trash2, ArchiveRestore, History as HistoryIcon
 import KebabMenu from "./KebabMenu.jsx";
 import TagChips from "./TagChips.jsx";
 import { splitReturnsOf, isSplitReturn, openSplits, tagsSummary, isSentBucket } from "../lib/logic.js";
-import { todayStr } from "../lib/format.js";
-import { Link2, Unlink, ArrowUpRight, CalendarDays, Tag } from "lucide-react";
+import { todayStr, uid } from "../lib/format.js";
+import { Link2, Unlink, ArrowUpRight, CalendarDays, Tag, Star } from "lucide-react";
 import { confirmDlg, alertDlg } from "../lib/dialog.js";
 
 const editStamp = (iso) =>
@@ -21,7 +21,7 @@ export default function EntryRow({ entry: e, actions = false, onEdit, bin = fals
   const [retNote, setRetNote] = useState("");
   const [tagEditor, setTagEditor] = useState(false);
   const [tagVal, setTagVal] = useState("");
-  const { debts, settings, entries, accounts, setEntryStatus, addSplitReturns, setSplitState, linkReturn, unlinkReturn, setEntryTag, navGo } = useApp();
+  const { debts, settings, entries, accounts, setEntryStatus, addSplitReturns, setSplitState, linkReturn, unlinkReturn, setEntryTag, navGo, saveSettings } = useApp();
   const isCredit = e.type === "credit";
   const reverted = e.status === "reverted";
   const debt = e.debt_id ? debts.find((d) => d.id === e.debt_id) : null;
@@ -232,6 +232,23 @@ export default function EntryRow({ entry: e, actions = false, onEdit, bin = fals
                     if (!await confirmDlg("Unlink this return? It will count as normal income again and the split's cost goes back up.")) return;
                     unlinkReturn(e.id);
                   },
+                }]
+              : []),
+            ...(e.type === "expense" && !isBillPayment
+              ? [{
+                  Icon: Star,
+                  label: "Save as favourite",
+                  onClick: () =>
+                    saveSettings(
+                      {
+                        ...settings,
+                        favourites: [
+                          ...(settings.favourites || []),
+                          { id: uid(), amount: e.amount, note: e.note || null, bucket: e.bucket, account_id: e.account_id || null, sub_tag: e.sub_tag || null },
+                        ],
+                      },
+                      "Saved as favourite ✓"
+                    ),
                 }]
               : []),
             { Icon: reverted ? RotateCw : Undo2, label: reverted ? "Un-revert" : "Revert", onClick: revert },

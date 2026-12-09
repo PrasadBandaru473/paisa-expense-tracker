@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseNote, parseAmountTerms, parseQuickLine, guessBucket, matchBucket } from "./parse.js";
+import { parseNote, parseAmountTerms, parseQuickLine, guessBucket, matchBucket, wordsToNumber, voiceToQuickLine } from "./parse.js";
 import { DEFAULT_BUCKETS } from "./logic.js";
 
 const NOTE = `Month July
@@ -77,6 +77,32 @@ test("quick line parsing", () => {
   assert.deepEqual(parseQuickLine("800 kfc @hdfc #trip"), { amount: 800, note: "kfc", sub_tag: "trip", account: "hdfc" });
   assert.deepEqual(parseQuickLine("800 kfc #trip @hdfc"), { amount: 800, note: "kfc", sub_tag: "trip", account: "hdfc" });
   assert.equal(parseQuickLine("kfc 800"), null);
+});
+
+test("number words become digits", () => {
+  assert.equal(wordsToNumber(["four", "hundred", "fifty"]), 450);
+  assert.equal(wordsToNumber(["two", "thousand", "five", "hundred"]), 2500);
+  assert.equal(wordsToNumber(["one", "lakh", "twenty", "thousand"]), 120000);
+  assert.equal(wordsToNumber(["2", "thousand"]), 2000);
+});
+
+test("voice transcript becomes a quick line", () => {
+  const accts = ["HDFC Regalia", "Amazon Pay"];
+  const labels = ["goa", "kerala trip"];
+  assert.equal(voiceToQuickLine("450 swiggy", accts, labels), "450 swiggy");
+  assert.equal(voiceToQuickLine("four hundred fifty swiggy", accts, labels), "450 swiggy");
+  assert.equal(voiceToQuickLine("two hundred and fifty chai", accts, labels), "250 chai");
+  assert.equal(voiceToQuickLine("₹1,200 dinner", accts, labels), "1200 dinner");
+  assert.equal(voiceToQuickLine("800 rupees kfc", accts, labels), "800 kfc");
+  assert.equal(voiceToQuickLine("swiggy 450", accts, labels), "450 swiggy");
+  assert.equal(voiceToQuickLine("800 kfc on HDFC", accts, labels), "800 kfc @HDFC Regalia");
+  assert.equal(voiceToQuickLine("800 lunch for Kerala trip on amazon pay", accts, labels), "800 lunch #kerala trip @Amazon Pay");
+  // no matching account / label: words stay in the note
+  assert.equal(voiceToQuickLine("300 snacks for office on cash", accts, labels), "300 snacks for office on cash");
+  // round-trips through the quick-add parser
+  assert.deepEqual(parseQuickLine(voiceToQuickLine("five hundred cab for goa on hdfc", accts, labels)), {
+    amount: 500, note: "cab", sub_tag: "goa", account: "HDFC Regalia",
+  });
 });
 
 test("guessBucket learns from history, falls back to extra-ish bucket", () => {
