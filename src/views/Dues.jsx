@@ -12,13 +12,14 @@ import {
 import { IconTile } from "../components/Icons.jsx";
 import KebabMenu from "../components/KebabMenu.jsx";
 import { Empty } from "../components/EntryRow.jsx";
+import DebtsCard from "../components/DebtsCard.jsx";
 import BucketSelect from "../components/BucketSelect.jsx";
 import Select from "../components/Select.jsx";
 import { ArrowLeft, ChevronLeft, ChevronRight, CreditCard, Clock, CalendarClock, Plus, Check, Pencil, Trash2, Banknote } from "lucide-react";
 import { confirmDlg, alertDlg } from "../lib/dialog.js";
 
 // Everything you owe in a month, in one place: card bills, pay-later, EMIs.
-export default function Dues({ go }) {
+export default function Dues({ go, payDebt }) {
   const app = useApp();
   const { entries, accounts, emis, payAccountBill, payEmi, addEmi, updateEmi, removeEmi, settings } = app;
   const [month, setMonth] = useState(thisMonth());
@@ -233,6 +234,8 @@ export default function Dues({ go }) {
           ))}
         </div>
       )}
+
+      <DebtsCard payDebt={payDebt} />
     </>
   );
 }

@@ -233,7 +233,7 @@ export default function App() {
         )}
         {view === "dues" && (
           <Suspense fallback={<div className="card h-40 animate-pulse" />}>
-            <Dues go={go} />
+            <Dues go={go} payDebt={payDebt} />
           </Suspense>
         )}
         {view === "position" && (
