@@ -6,6 +6,17 @@ React + Vite, with optional sync across devices through a free Supabase project.
 It tracks credits, expenses by bucket, debts, money lent out, card and pay-later dues, EMIs and
 savings goals, with search, monthly reports and a year heatmap. `ROADMAP.md` lists the features.
 
+## Screenshots
+
+Taken in local mode with sample data.
+
+<p>
+  <img src="docs/screenshots/home.png" alt="Home: balance, income, expense and alerts" width="200">
+  <img src="docs/screenshots/history.png" alt="History: transactions by day" width="200">
+  <img src="docs/screenshots/category.png" alt="Insights: spending by category" width="200">
+  <img src="docs/screenshots/year.png" alt="Insights: year spending heatmap" width="200">
+</p>
+
 ## Run locally
 
 Requires Node.js 22.
