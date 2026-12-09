@@ -6,8 +6,8 @@ React + Vite, with optional sync across devices through a free Supabase project.
 It tracks credits, expenses by bucket, debts, money lent out, card and pay-later dues, EMIs and
 savings goals, with search, monthly reports and a year heatmap. `ROADMAP.md` lists the features.
 
-**Live demo:** https://prasadbandaru473.github.io/paisa-expense-tracker/ (local mode: what you enter
-stays in your browser).
+**Live demo:** https://prasadbandaru473.github.io/paisa-expense-tracker/ (local mode: it opens
+with sample data, and what you enter stays in your browser).
 
 ## Screenshots
 
