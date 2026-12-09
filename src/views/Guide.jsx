@@ -106,6 +106,11 @@ export default function Guide({ go }) {
           near limits and before due dates.
         </p>
         <p>
+          Give a card its <b>bill generated</b> day and <b>payment due</b> day. Spends up to the bill
+          date make that bill, due on the next due day; later spends wait for the next bill. Tap a card
+          to see its current bill, past bills and this cycle's spends.
+        </p>
+        <p>
           Lending on a card works too: category Lent out, paid with the card. It shows both as money
           to collect and as card dues, and the two cancel in your net position.
         </p>
