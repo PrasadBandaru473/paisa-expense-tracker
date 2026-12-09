@@ -2,10 +2,11 @@ import { useEffect, useState } from "react";
 import { useApp } from "../context/AppContext.jsx";
 import MonthBar from "../components/MonthBar.jsx";
 import EntryRow, { Empty } from "../components/EntryRow.jsx";
-import { monthLabel, dayLabel, fmtSigned, fmt } from "../lib/format.js";
+import { CREDIT_SOURCES, monthLabel, dayLabel, fmtSigned, fmt } from "../lib/format.js";
 import { inMonth, returnsByParent, isSplitReturn } from "../lib/logic.js";
 import CategoryChips from "../components/CategoryChips.jsx";
 import MethodChips from "../components/MethodChips.jsx";
+import SourceChips from "../components/SourceChips.jsx";
 import { Search, X, Trash2, ArrowLeft, Undo2, NotebookPen } from "lucide-react";
 
 const byDateDesc = (a, b) =>
@@ -15,6 +16,8 @@ export default function History({ month, setMonth, openEdit, focusId, go, preset
   const { entries, settings, accounts } = useApp();
   const [buckets, setBuckets] = useState([]); // multi-select category filter
   const [methods, setMethods] = useState([]); // multi-select payment-method filter
+  const [type, setType] = useState("all"); // all | expense | credit
+  const [sources, setSources] = useState([]); // multi-select income-source filter
   const [query, setQuery] = useState("");
   const [archive, setArchive] = useState(null); // null | "reverted" | "bin"
 
@@ -74,6 +77,8 @@ export default function History({ month, setMonth, openEdit, focusId, go, preset
   }
 
   let list = entries.filter((e) => inMonth(e, month) && e.status === "active");
+  if (type !== "all") list = list.filter((e) => e.type === type);
+  if (sources.length) list = list.filter((e) => sources.includes(e.credit_source || "other"));
   if (buckets.length) list = list.filter((e) => buckets.includes(e.bucket));
   if (methods.length) list = list.filter((e) => e.type === "expense" && methods.includes(e.account_id || "cash"));
   if (query.trim()) {
@@ -89,7 +94,7 @@ export default function History({ month, setMonth, openEdit, focusId, go, preset
 
   // totals for the current selection (filter chips and/or search) —
   // split parents count at their NET cost, matching Insights
-  const filtering = buckets.length > 0 || methods.length > 0 || !!query.trim();
+  const filtering = type !== "all" || sources.length > 0 || buckets.length > 0 || methods.length > 0 || !!query.trim();
   const methodNames = methods.map((m) => (m === "cash" ? "Cash / UPI" : (accounts || []).find((a) => a.id === m)?.name || "Card"));
   const retBy = returnsByParent(entries);
   const totSpent = list.reduce(
@@ -141,15 +146,37 @@ export default function History({ month, setMonth, openEdit, focusId, go, preset
       </div>
 
       {/* category + payment-method chips — tap several to combine */}
-      <CategoryChips multi value={buckets} onChange={setBuckets} />
-      <MethodChips value={methods} onChange={setMethods} />
+      <div className="no-scrollbar -mx-5 mb-4 flex gap-2 overflow-x-auto px-5 pb-1">
+        {[["all", "All"], ["expense", "Expenses"], ["credit", "Income"]].map(([v, label]) => (
+          <button
+            key={v}
+            onClick={() => {
+              setType(v);
+              setBuckets([]);
+              setMethods([]);
+              setSources([]);
+            }}
+            className={"chip-filter flex-none " + (type === v ? "chip-filter-on" : "")}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {type === "credit" ? (
+        <SourceChips value={sources} onChange={setSources} />
+      ) : (
+        <>
+          <CategoryChips multi value={buckets} onChange={setBuckets} />
+          <MethodChips value={methods} onChange={setMethods} />
+        </>
+      )}
 
       {/* selection totals: what the visible transactions add up to */}
       {filtering && list.length > 0 && (
         <div className="mb-4 flex items-center justify-between rounded-2xl border border-[#e2e8f0]/10 bg-[#1c1b1b] px-4 py-3">
           <span className="font-mono text-[11px] font-medium uppercase tracking-[0.05em] text-[#8e9195]">
             {list.length} transaction{list.length === 1 ? "" : "s"}
-            {buckets.length || methods.length ? ` · ${[...buckets, ...methodNames].join(" + ")}` : ""}
+            {buckets.length || methods.length || sources.length ? ` · ${[...buckets, ...methodNames, ...sources.map((k) => CREDIT_SOURCES[k] || k)].join(" + ")}` : ""}
           </span>
           <span className="text-right">
             <span className="tnum block text-[15px] font-bold text-[#e5e2e1]">{fmt(totSpent)}</span>
