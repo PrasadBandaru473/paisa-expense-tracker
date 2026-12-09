@@ -39,6 +39,7 @@ create table if not exists accounts (
 alter table accounts enable row level security;
 create policy "own accounts" on accounts for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 alter table entries add column if not exists account_id uuid;
+alter table accounts add column if not exists statement_day int;
 create table if not exists emis (
   id uuid primary key,
   user_id uuid not null default auth.uid(),

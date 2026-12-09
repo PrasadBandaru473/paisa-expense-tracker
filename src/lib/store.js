@@ -67,6 +67,7 @@ const stripAccount = (a) => ({
   kind: a.kind || "credit_card",
   credit_limit: a.credit_limit ?? null,
   bill_day: a.bill_day ?? null,
+  statement_day: a.statement_day ?? null,
   closed_at: a.closed_at || null,
 });
 const stripEmi = (x) => ({

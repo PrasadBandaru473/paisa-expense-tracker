@@ -443,13 +443,14 @@ export function AppProvider({ children }) {
   };
 
   // ---- payment accounts (credit cards / pay-later) ----
-  const addAccount = async ({ name, kind, credit_limit, bill_day }) => {
+  const addAccount = async ({ name, kind, credit_limit, bill_day, statement_day }) => {
     const a = {
       id: uid(),
       name,
       kind: kind || "credit_card",
       credit_limit: credit_limit || null,
       bill_day: bill_day || null,
+      statement_day: statement_day || null,
       created_at: new Date().toISOString(),
       closed_at: null,
     };
